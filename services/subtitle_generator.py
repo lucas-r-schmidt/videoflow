@@ -73,6 +73,7 @@ def extract_words(segments: list[dict]) -> list[Word]:
     """
     Tenta usar word-level timestamps do Whisper (whisper-timestamped).
     Fallback: divide o texto do segmento proporcionalmente pelo tempo.
+    Aplica deduplicação defensiva para evitar palavras repetidas na junção de segmentos.
     """
     words = []
     for seg in segments:
@@ -80,25 +81,44 @@ def extract_words(segments: list[dict]) -> list[Word]:
             # whisper-timestamped ou Whisper large-v3 com word_timestamps=True
             for w in seg["words"]:
                 cleaned = mask_sensitive_words(w.get("word", w.get("text", "")).strip())
-                words.append(Word(
-                    text  = cleaned,
-                    start = float(w["start"]),
-                    end   = float(w["end"]),
-                ))
+                if cleaned:
+                    words.append(Word(
+                        text  = cleaned,
+                        start = float(w["start"]),
+                        end   = float(w["end"]),
+                    ))
         else:
             # Fallback: divide palavras proporcionalmente
             raw   = mask_sensitive_words(seg["text"].strip())
             parts = raw.split()
             if not parts:
                 continue
-            dur  = (seg["end"] - seg["start"]) / len(parts)
-            for i, p in enumerate(parts):
-                words.append(Word(
-                    text  = p,
-                    start = seg["start"] + i * dur,
-                    end   = seg["start"] + (i + 1) * dur,
-                ))
-    return words
+            # Distribui o tempo proporcional ao tamanho de cada palavra (mais fiel que fatias iguais)
+            total_w = sum(len(p) + 1 for p in parts)
+            seg_dur = seg["end"] - seg["start"]
+            cursor  = seg["start"]
+            for p in parts:
+                w_dur = seg_dur * (len(p) + 1) / total_w
+                words.append(Word(text=p, start=cursor, end=cursor + w_dur))
+                cursor += w_dur
+
+    if not words:
+        return []
+
+    # Deduplicação defensiva de palavras consecutivas idênticas com sobreposição de tempo
+    dedup = []
+    for w in words:
+        if dedup:
+            prev = dedup[-1]
+            same_text = prev.text.strip().lower() == w.text.strip().lower()
+            overlap = (w.start <= prev.end + 0.10) and (w.end >= prev.start - 0.10)
+            if same_text and overlap:
+                # Mantém a maior janela temporal sem duplicar a palavra
+                prev.end = max(prev.end, w.end)
+                continue
+        dedup.append(w)
+
+    return dedup
 
 
 # ── 3. Gera SRT (estilo simple) ───────────────────────────────
@@ -205,11 +225,13 @@ def create_hook_event(hook_text: str, duration: float = 4.5) -> str:
     return f"Dialogue: 1,0:00:00.00,{end_str},Hook,,0,0,0,,{{\\fad(250,300)}}{formatted}"
 
 
-def create_headline_event(headline_text: str, duration: float = 60.0) -> str:
-    """Gera a linha Dialogue ASS para o banner fixo superior durante todo o corte."""
+def create_headline_event(headline_text: str, duration: float = 60.0, start_time: float = 0.0) -> str:
+    """Gera a linha Dialogue ASS para o banner fixo superior. Se start_time > 0, aguarda o gancho finalizar com fade-in suave."""
     formatted = format_hook_text(headline_text, max_chars_per_line=28)
+    start_str = _ass_time(start_time)
     end_str = _ass_time(duration)
-    return f"Dialogue: 2,0:00:00.00,{end_str},Headline,,0,0,0,,{formatted}"
+    fade = "{\\fad(350,0)}" if start_time > 0 else ""
+    return f"Dialogue: 2,{start_str},{end_str},Headline,,0,0,0,,{fade}{formatted}"
 
 
 def create_watermark_event(watermark_text: str, duration: float = 60.0) -> str:
@@ -230,12 +252,15 @@ def generate_ass_hook_only(
 ) -> Path:
     """Gera arquivo .ass contendo apenas o gancho visual, banner superior ou marca d'água."""
     events = []
+    has_hook = bool(hook_text and hook_text.strip())
+    headline_start = duration if has_hook else 0.0
+
     if watermark_text and watermark_text.strip():
         events.append(create_watermark_event(watermark_text.strip(), total_duration))
     if headline_text and headline_text.strip():
-        events.append(create_headline_event(headline_text.strip(), total_duration))
-    if hook_text and hook_text.strip():
-        events.append(create_hook_event(hook_text, duration))
+        events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
+    if has_hook:
+        events.append(create_hook_event(hook_text.strip(), duration))
     header = get_ass_header(middle_align)
     output_path.write_text(header + "\n".join(events), encoding="utf-8")
     return output_path
@@ -272,11 +297,14 @@ def generate_ass_simple(
         blocks.append((buf_start, buf_end, " ".join(x.text for x in buf)))
 
     events = []
+    has_hook = bool(hook_text and hook_text.strip())
+    headline_start = hook_duration if has_hook else 0.0
+
     if watermark_text and watermark_text.strip():
         events.append(create_watermark_event(watermark_text.strip(), total_duration))
     if headline_text and headline_text.strip():
-        events.append(create_headline_event(headline_text.strip(), total_duration))
-    if hook_text and hook_text.strip():
+        events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
+    if has_hook:
         events.append(create_hook_event(hook_text.strip(), hook_duration))
 
     for start, end, text in blocks:
@@ -307,12 +335,14 @@ def generate_ass_karaoke(
     """
     words  = extract_words(segments)
     events = []
+    has_hook = bool(hook_text and hook_text.strip())
+    headline_start = hook_duration if has_hook else 0.0
 
     if watermark_text and watermark_text.strip():
         events.append(create_watermark_event(watermark_text.strip(), total_duration))
     if headline_text and headline_text.strip():
-        events.append(create_headline_event(headline_text.strip(), total_duration))
-    if hook_text and hook_text.strip():
+        events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
+    if has_hook:
         events.append(create_hook_event(hook_text.strip(), hook_duration))
 
     # Agrupa em janelas de words_per_line

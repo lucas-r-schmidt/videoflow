@@ -79,6 +79,7 @@ app.include_router(compliance.router)
 @app.get("/", include_in_schema=False)
 @app.get("/login", include_in_schema=False)
 @app.get("/settings", include_in_schema=False)
+@app.get("/users", include_in_schema=False)
 async def index():
     index_file = static_dir / "index.html"
     if index_file.exists():

@@ -27,12 +27,12 @@ class JobCreate(BaseModel):
     source_url: str | None = None
     drive_file_id: str | None = None
     cut_mode: str = "sequential"      # highlights | sequential
-    part_duration: int = 60
-    max_clip_duration: int = 60
+    part_duration: int = 72
+    max_clip_duration: int = 72
     max_clips: int = 3
     split_long_clips: bool = True
     jump_cut: bool = True
-    platforms: list[str] = ["instagram", "tiktok"]
+    platforms: list[str] = ["buffer"]
     subtitle_style: str = "none"   # none | simple | karaoke
     aspect_mode: str = "fill"      # fill | blur | split
     niche_preset: str = "general"  # general | emotional | debate
@@ -49,6 +49,7 @@ class JobCreate(BaseModel):
     enable_headline: bool = True
     horizontal_flip: bool = False
     watermark_text: str | None = None
+    buffer_profile: str | None = "clipe-que-vale"
 
 
 class JobResponse(BaseModel):
@@ -70,6 +71,7 @@ class JobResponse(BaseModel):
     max_clip_duration: int | None = None
     platforms: list[str] = []
     created_at: str | None = None
+    buffer_profile: str | None = "clipe-que-vale"
 
     # Governança e aprovação
     channel_name: str | None = None
@@ -129,10 +131,44 @@ def _serialize_job(job: Job) -> JobResponse:
         horizontal_flip=bool(getattr(job, "horizontal_flip", False)),
         watermark_text=getattr(job, "watermark_text", None),
         platform_post_ids=getattr(job, "platform_post_ids", "[]") or "[]",
+        buffer_profile=getattr(job, "buffer_profile", "clipe-que-vale") or "clipe-que-vale",
     )
 
 
 # ── Endpoints ─────────────────────────────────────────────────
+
+@router.get("/buffer-profiles")
+async def list_buffer_profiles():
+    """Retorna os perfis ativos cadastrados no Buffer Gateway (AutoPostHub)."""
+    import httpx
+    url = f"{settings.BUFFER_GATEWAY_URL.rstrip('/')}/api/v1/profiles"
+    headers = {"X-API-Key": settings.BUFFER_GATEWAY_API_KEY}
+    default_profile = {
+        "id": settings.BUFFER_GATEWAY_PROFILE,
+        "name": "Clipe que Vale",
+        "description": "Perfil padrão multi-rede",
+        "default_services": ["tiktok", "instagram", "youtube"],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(url, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, list) and data:
+                    return [
+                        {
+                            "id": p.get("id"),
+                            "name": p.get("name") or p.get("id"),
+                            "description": p.get("description", ""),
+                            "default_services": p.get("default_services", []),
+                        }
+                        for p in data
+                        if p.get("id")
+                    ]
+    except Exception as e:
+        logger.warning("jobs.buffer_profiles.fetch_failed", error=str(e)[:120])
+    return [default_profile]
+
 
 @router.get("", response_model=list[JobResponse])
 @router.get("/", response_model=list[JobResponse])
@@ -198,8 +234,8 @@ async def create_job(
 async def upload_job(
     file: UploadFile = File(...),
     cut_mode: str = Form("highlights"),
-    part_duration: int = Form(60),
-    max_clip_duration: int = Form(60),
+    part_duration: int = Form(72),
+    max_clip_duration: int = Form(72),
     max_clips: int = Form(3),
     split_long_clips: bool = Form(True),
     jump_cut: bool = Form(True),
@@ -217,6 +253,7 @@ async def upload_job(
     enable_headline: bool = Form(True),
     horizontal_flip: bool = Form(False),
     watermark_text: str | None = Form(None),
+    buffer_profile: str = Form("clipe-que-vale"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
@@ -287,6 +324,7 @@ async def upload_job(
         enable_headline=enable_headline,
         horizontal_flip=horizontal_flip,
         watermark_text=watermark_text,
+        buffer_profile=buffer_profile,
     )
     session.add(job)
     await session.commit()

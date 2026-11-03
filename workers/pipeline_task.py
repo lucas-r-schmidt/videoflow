@@ -13,9 +13,6 @@ from services.video_processor import (
     plan_part_intervals,
     _probe_duration,
 )
-from services.publishers.instagram import publish_reel
-from services.publishers.tiktok import publish_tiktok
-from services.publishers.kwai import prepare_kwai_upload
 from services.publishers.buffer_gateway import publish_buffer_gateway
 from config import settings
 
@@ -23,11 +20,21 @@ logger = structlog.get_logger()
 OUTPUT_DIR = settings.VIDEO_OUTPUT_DIR
 
 
+def _is_cinematic_or_biblical(niche: str | None) -> bool:
+    n = (niche or "").lower()
+    return any(k in n for k in (
+        "biblico", "faith", "chosen", "religioso", "jesus", "gospel",
+        "series", "serie", "mentalista", "cinema", "filme", "suspense", "drama"
+    ))
+
+
 @celery_app.task(
     name="workers.pipeline_task.run_pipeline",
     bind=True,
     max_retries=2,
     default_retry_delay=60,
+    soft_time_limit=3600,
+    time_limit=4200,
 )
 def run_pipeline(self, job_id: str):
     """Pipeline síncrono — Celery worker roda em thread, não async."""
@@ -96,7 +103,7 @@ async def _run(task: Task, job_id: str):
 
                         if not best:
                             log.info("pipeline.fallback_to_energy_highlights", reason="ai_ranking_empty_or_failed")
-                            best = find_highlights_by_energy(str(video_path), job.max_clip_duration)
+                            best = find_highlights_by_energy(str(video_path), job.max_clip_duration, getattr(job, "max_clips", 3))
 
                         if not best:
                             clip_dur = float(getattr(job, "max_clip_duration", 60) or 60)
@@ -121,10 +128,10 @@ async def _run(task: Task, job_id: str):
                         except Exception as e:
                             log.warning("pipeline.viral_copy.failed", error=str(e))
                     else:
-                        best = find_highlights_by_energy(str(video_path), job.max_clip_duration)
+                        best = find_highlights_by_energy(str(video_path), job.max_clip_duration, getattr(job, "max_clips", 3))
 
                     await _set_status(session, job, JobStatus.processing)
-                    asp_mode = getattr(job, "aspect_mode", "fill") or "fill"
+                    asp_mode = "fill" if _is_cinematic_or_biblical(niche) else (getattr(job, "aspect_mode", "fill") or "fill")
                     sub_style = getattr(job, "subtitle_style", "none")
                     hook = job.hook_text if getattr(job, "enable_hook", True) else None
 
@@ -141,36 +148,84 @@ async def _run(task: Task, job_id: str):
                     else:
                         selected_clips = best[:max_c]
 
+                    # Se a IA retornou menos clipes que o max_c solicitado, suplementa com picos de energia adicionais
+                    if max_c > 0 and len(selected_clips) < max_c:
+                        try:
+                            from services.ai_analyzer import find_highlights_by_energy
+                            t_dur = float(getattr(job, "max_clip_duration", 72) or 72)
+                            extra_cands = find_highlights_by_energy(str(video_path), int(t_dur), max_clips=max_c * 2)
+                            for ec in extra_cands:
+                                ec_s, ec_e = float(ec["start"]), float(ec["end"])
+                                overlap = any(not (ec_e <= float(sc["start"]) or ec_s >= float(sc["end"])) for sc in selected_clips)
+                                if not overlap:
+                                    selected_clips.append(ec)
+                                    if len(selected_clips) >= max_c:
+                                        break
+                        except Exception as e_sup:
+                            log.warning("pipeline.supplement_clips.failed", error=str(e_sup)[:120])
+
+                    # Reordena os melhores clipes cronologicamente pelo tempo do vídeo original (start)
+                    # Garante que a sequência clip0, clip1, clip2... siga o desenrolar natural dos fatos
+                    selected_clips = sorted(selected_clips, key=lambda c: float(c.get("start", 0.0)))
+
                     jump_cut_enabled = getattr(job, "jump_cut", True)
                     if jump_cut_enabled is None:
                         jump_cut_enabled = True
-
                     enable_bgm = getattr(job, "enable_bgm", True)
                     speed_boost = float(getattr(job, "speed_boost", 1.03) or 1.03)
                     enable_headline = getattr(job, "enable_headline", True)
                     horizontal_flip = getattr(job, "horizontal_flip", False)
+                    if _is_cinematic_or_biblical(niche):
+                        jump_cut_enabled = False  # preserva sincronia fala/legenda e timing dramático em séries e cinema
+                        if not horizontal_flip:
+                            horizontal_flip = True  # anti-fingerprint visual estrito (Angel Studios / The Chosen)
+                        if speed_boost == 1.03:
+                            speed_boost = 1.04
                     watermark_text = getattr(job, "watermark_text", None)
 
+                    is_monetize_target = float(getattr(job, "max_clip_duration", 70) or 70) >= 65.0
                     for i, seg in enumerate(selected_clips):
                         s_start = float(seg["start"])
                         s_end = float(seg["end"])
                         dur = s_end - s_start
 
-                        # Se auto-split estiver ativo e o corte passar de 65s, fatia em partes de até ~58s
-                        if auto_split_long and dur > 65.0:
+                        # Garante piso monetizável TikTok (+60s no MP4 final pós-speed boost)
+                        if is_monetize_target and dur < 68.0:
+                            needed = 72.0 - dur
+                            s_start = max(0.0, s_start - (needed / 2.0))
+                            s_end = s_start + 72.0
+                            dur = s_end - s_start
+
+                        # Se auto-split estiver ativo e o corte passar de 90s, fatia em partes equilibradas (nunca deixa resíduos < 64s)
+                        if auto_split_long and dur > 90.0:
                             subparts = []
-                            c_start = s_start
-                            while c_start < s_end:
-                                rem = s_end - c_start
-                                if rem <= 62.0:
-                                    subparts.append((c_start, s_end))
-                                    break
-                                target = c_start + 58.0
-                                cut = _find_best_cut_point(target, segments, s_end, video_path=video_path)
-                                if cut <= c_start or (cut - c_start) < 25.0:
-                                    cut = min(c_start + 58.0, s_end)
-                                subparts.append((c_start, cut))
-                                c_start = cut
+                            if dur < 125.0:
+                                # Clipes entre 90s e 125s: mantém como 1 clipe único épico até a pausa de fala nos 88-90s
+                                best_single_end = _find_best_cut_point(s_start + 88.0, segments, s_end, video_path=video_path)
+                                if best_single_end <= s_start or (best_single_end - s_start) < 64.0:
+                                    best_single_end = min(s_start + 89.5, s_end)
+                                subparts.append((s_start, best_single_end))
+                            else:
+                                # Clipes longos (> 125s): fatia em partes equilibradas de ~72s sem gerar sobras nanicas
+                                num_parts = max(2, int(round(dur / 72.0)))
+                                target_part_len = dur / num_parts
+                                c_start = s_start
+                                for p_i in range(num_parts):
+                                    if p_i == num_parts - 1:
+                                        subparts.append((c_start, s_end))
+                                    else:
+                                        ideal_target = c_start + target_part_len
+                                        cut = _find_best_cut_point(ideal_target, segments, s_end, video_path=video_path)
+                                        if cut <= c_start or (cut - c_start) < 64.0:
+                                            cut = min(c_start + target_part_len, s_end - 64.0)
+                                        subparts.append((c_start, cut))
+                                        c_start = cut
+
+                            # Fusão de segurança: se a última parte ficou com menos de 64s, funde com a anterior
+                            if len(subparts) > 1 and (subparts[-1][1] - subparts[-1][0]) < 64.0:
+                                last_s, last_e = subparts.pop()
+                                prev_s, _ = subparts.pop()
+                                subparts.append((prev_s, last_e))
 
                             tot_sub = len(subparts)
                             for p_num, (p_start, p_end) in enumerate(subparts, 1):
@@ -207,7 +262,25 @@ async def _run(task: Task, job_id: str):
                                         "caption": job.generated_caption,
                                     }
                         else:
-                            headline_val = (job.generated_title or hook) if enable_headline else None
+                            clip_hook = hook
+                            clip_title = job.generated_title
+                            if segments and getattr(job, "enable_hook", True):
+                                # Gera gancho e título específicos deste corte se usuário não definiu gancho fixo manual
+                                if not getattr(job, "hook_text", None) and i > 0:
+                                    try:
+                                        c_segs = [s for s in segments if s["end"] >= s_start and s["start"] <= s_end]
+                                        c_text = " ".join(s.get("text", "") for s in c_segs)
+                                        if c_text.strip():
+                                            from services.ai_analyzer import generate_viral_copy
+                                            c_copy = generate_viral_copy(c_text, niche_preset=niche)
+                                            if c_copy.get("hook"):
+                                                clip_hook = c_copy.get("hook")
+                                            if c_copy.get("title"):
+                                                clip_title = c_copy.get("title")
+                                    except Exception:
+                                        clip_hook = hook
+
+                            headline_val = (clip_title or clip_hook) if enable_headline else None
                             out_file = str(cut_and_convert_to_vertical(
                                 video_path,
                                 s_start, s_end,
@@ -215,7 +288,7 @@ async def _run(task: Task, job_id: str):
                                 segments=segments,
                                 subtitle_style=sub_style,
                                 aspect_mode=asp_mode,
-                                hook_text=hook,
+                                hook_text=clip_hook,
                                 headline_text=headline_val,
                                 jump_cut=jump_cut_enabled,
                                 enable_bgm=enable_bgm,
@@ -225,7 +298,11 @@ async def _run(task: Task, job_id: str):
                             ))
                             output_files.append(out_file)
                             clip_counter += 1
-                            if job.generated_title:
+                            if clip_title:
+                                part_metadata[clip_counter] = {
+                                    "title": clip_title,
+                                    "caption": job.generated_caption,
+                                }
                                 part_metadata[clip_counter] = {
                                     "title": job.generated_title,
                                     "caption": job.generated_caption,
@@ -233,11 +310,16 @@ async def _run(task: Task, job_id: str):
                 else:
                     await _set_status(session, job, JobStatus.processing)
                     sub_style = getattr(job, "subtitle_style", "none")
-                    asp_mode = getattr(job, "aspect_mode", "fill") or "fill"
+                    asp_mode = "fill" if _is_cinematic_or_biblical(getattr(job, "niche_preset", None)) else (getattr(job, "aspect_mode", "fill") or "fill")
                     enable_bgm = getattr(job, "enable_bgm", True)
                     speed_boost = float(getattr(job, "speed_boost", 1.03) or 1.03)
                     enable_headline = getattr(job, "enable_headline", True)
                     horizontal_flip = getattr(job, "horizontal_flip", False)
+                    if _is_cinematic_or_biblical(getattr(job, "niche_preset", None)):
+                        if not horizontal_flip:
+                            horizontal_flip = True  # anti-fingerprint visual estrito
+                        if speed_boost == 1.03:
+                            speed_boost = 1.04
                     watermark_text = getattr(job, "watermark_text", None)
 
                     # 1. Transcreve vídeo para snapping inteligente e legendas
@@ -251,34 +333,36 @@ async def _run(task: Task, job_id: str):
                     # 2. Planeja intervalos com corte inteligente nas falas e cenas
                     total_dur = _probe_duration(video_path)
                     max_p = getattr(job, "max_clips", None)
-                    # Hard limit de segurança (máximo 30 partes) se não definido ou 0
-                    effective_max = max_p if (max_p and max_p > 0) else 30
+                    # Hard limit de segurança (máximo 10 partes) se não definido ou 0
+                    effective_max = min(int(max_p), 10) if (max_p and int(max_p) > 0) else 10
                     intervals = plan_part_intervals(total_dur, job.part_duration, segments=segs, max_parts=effective_max, video_path=video_path)
                     total_parts = len(intervals)
 
-                    # 3. Copies individuais e ganchos contextuais por parte via IA
-                    part_hooks = []
+                    # 3. Copies individuais e ganchos contextuais em lote via IA (1 única chamada)
                     enable_hook = getattr(job, "enable_hook", True)
                     custom_hook = job.hook_text if enable_hook else False
 
-                    for start, end, idx in intervals:
-                        p_hook = custom_hook
-                        p_meta = None
-                        if segs and enable_hook and not getattr(job, "hook_text", None):
+                    parts_info = []
+                    if segs and enable_hook and not getattr(job, "hook_text", None):
+                        for start, end, idx in intervals:
                             p_segs = [s for s in segs if s["end"] > start and s["start"] < end]
                             p_text = " ".join(s.get("text", "") for s in p_segs)
-                            if p_text.strip():
-                                try:
-                                    from services.ai_analyzer import generate_part_copy
-                                    niche = getattr(job, "niche_preset", "general") or "general"
-                                    p_meta = generate_part_copy(p_text, idx, total_parts, niche_preset=niche)
-                                    p_hook = p_meta.get("hook")
-                                except Exception as e:
-                                    log.warning("pipeline.part_copy.failed", part=idx, error=str(e))
+                            parts_info.append({"idx": idx, "text": p_text})
 
+                    niche = getattr(job, "niche_preset", "general") or "general"
+                    from services.ai_analyzer import generate_batch_parts_copy
+                    batch_meta = generate_batch_parts_copy(parts_info, niche_preset=niche) if parts_info else {}
+                    part_metadata.update(batch_meta)
+
+                    part_hooks = []
+                    for _, _, idx in intervals:
+                        if custom_hook:
+                            p_hook = custom_hook
+                        elif idx in batch_meta and batch_meta[idx].get("hook"):
+                            p_hook = batch_meta[idx]["hook"]
+                        else:
+                            p_hook = f"PARTE {idx} 🔥"
                         part_hooks.append(p_hook if enable_hook else False)
-                        if p_meta:
-                            part_metadata[idx] = p_meta
 
                     part_headlines = None
                     if enable_headline:
@@ -286,6 +370,9 @@ async def _run(task: Task, job_id: str):
                             part_metadata.get(idx, {}).get("title") or job.generated_title or f"PARTE {idx} 🔥"
                             for _, _, idx in intervals
                         ]
+
+                    # No modo sequencial, desativa jump-cut (preserva fluidez contínua e economiza 50% de CPU)
+                    sequential_jump_cut = False
 
                     output_files = [str(p) for p in split_into_parts(
                         video_path, job_id, job.part_duration,
@@ -301,6 +388,7 @@ async def _run(task: Task, job_id: str):
                         horizontal_flip=horizontal_flip,
                         watermark_text=watermark_text,
                         max_parts=effective_max,
+                        jump_cut=sequential_jump_cut,
                     )]
 
                 log.info("pipeline.processing.done", clips=len(output_files))
@@ -335,11 +423,12 @@ async def _run(task: Task, job_id: str):
                 approval_status = getattr(job, "approval_status", "pending")
                 should_auto_publish = (not requires_approval) or (approval_status == "approved")
 
-                if should_auto_publish and job.platforms:
+                effective_platforms = _resolve_effective_platforms(job.platforms, job)
+                if should_auto_publish and effective_platforms:
                     await _set_status(session, job, JobStatus.publishing)
                     total_parts = len(output_files)
 
-                    for platform in job.platforms:
+                    for platform in effective_platforms:
                         for idx, file_path in enumerate(output_files, 1):
                             part_meta = part_metadata.get(idx)
                             part_no = idx if (not is_highlights or total_parts > 1) else None
@@ -357,7 +446,7 @@ async def _run(task: Task, job_id: str):
                                 part_caption=p_caption,
                             )
                     job.approval_status = "published"
-                    log.info("pipeline.auto_published", platforms=job.platforms)
+                    log.info("pipeline.auto_published", platforms=effective_platforms)
                 else:
                     job.approval_status = "pending"
                     log.info("pipeline.awaiting_user_approval", job_id=job.id, clips=len(output_files))
@@ -407,6 +496,11 @@ async def _set_status(session, job: Job, status: JobStatus):
     await session.commit()
 
 
+def _resolve_effective_platforms(platforms: list[str] | None, job: Job) -> list[str]:
+    """Retorna sempre 'buffer' se qualquer publicação for solicitada."""
+    return ["buffer"] if platforms else []
+
+
 async def _publish(
     platform: str,
     file_path: str,
@@ -417,30 +511,14 @@ async def _publish(
     part_title: str | None = None,
     part_caption: str | None = None,
 ):
-    log.info("pipeline.publish.start", platform=platform, file=file_path, part=part_index)
+    log.info("pipeline.publish.start", platform="buffer", file=file_path, part=part_index)
     pub_result = None
     try:
-        plat_lower = (platform or "").lower().strip()
-        if plat_lower in ("buffer", "buffer_gateway", "clipe-que-vale", "clipe_que_vale"):
-            pub_result = await publish_buffer_gateway(
-                file_path, job,
-                part_index=part_index, total_parts=total_parts,
-                part_title=part_title, part_caption=part_caption,
-            )
-        elif plat_lower == "instagram":
-            pub_result = await publish_reel(
-                file_path, job,
-                part_index=part_index, total_parts=total_parts,
-                part_title=part_title, part_caption=part_caption,
-            )
-        elif plat_lower == "tiktok":
-            pub_result = await publish_tiktok(
-                file_path, job,
-                part_index=part_index, total_parts=total_parts,
-                part_title=part_title, part_caption=part_caption,
-            )
-        elif plat_lower == "kwai":
-            pub_result = await prepare_kwai_upload(job.id, file_path)
+        pub_result = await publish_buffer_gateway(
+            file_path, job,
+            part_index=part_index, total_parts=total_parts,
+            part_title=part_title, part_caption=part_caption,
+        )
 
         if pub_result:
             try:
@@ -451,23 +529,34 @@ async def _publish(
                         existing = json.loads(job.platform_post_ids)
                     except Exception:
                         existing = []
-                post_id = (
-                    pub_result.get("id")
-                    or pub_result.get("post_id")
-                    or pub_result.get("update_id")
-                    or (pub_result.get("updates", [{}])[0].get("id") if isinstance(pub_result.get("updates"), list) and pub_result.get("updates") else None)
-                )
-                existing.append({
-                    "platform": plat_lower,
-                    "post_id": str(post_id) if post_id else None,
-                    "file": file_path,
-                    "part_index": part_index,
-                })
+
+                results_list = pub_result.get("results")
+                if isinstance(results_list, list) and results_list:
+                    for r in results_list:
+                        existing.append({
+                            "platform": r.get("service") or "buffer",
+                            "post_id": str(r.get("post_id")) if r.get("post_id") else None,
+                            "file": file_path,
+                            "part_index": part_index,
+                        })
+                else:
+                    post_id = (
+                        pub_result.get("id")
+                        or pub_result.get("post_id")
+                        or pub_result.get("update_id")
+                        or (pub_result.get("updates", [{}])[0].get("id") if isinstance(pub_result.get("updates"), list) and pub_result.get("updates") else None)
+                    )
+                    existing.append({
+                        "platform": "buffer",
+                        "post_id": str(post_id) if post_id else None,
+                        "file": file_path,
+                        "part_index": part_index,
+                    })
                 job.platform_post_ids = json.dumps(existing)
             except Exception as e:
                 log.warning("pipeline.publish.record_post_id_error", error=str(e))
     except Exception as e:
-        log.error("pipeline.publish.error", platform=platform, error=str(e))
+        log.error("pipeline.publish.error", platform="buffer", error=str(e))
     return pub_result
 
 
@@ -498,7 +587,6 @@ async def _kill_switch_async(task: Task, job_id: str, reason: str):
     import json
     from models.database import engine, AsyncSessionLocal
     from services.publishers.buffer_gateway import delete_buffer_gateway_post
-    from services.publishers.instagram import delete_reel
 
     log = logger.bind(job_id=job_id)
     log.info("kill_switch.start", reason=reason)
@@ -523,11 +611,7 @@ async def _kill_switch_async(task: Task, job_id: str, reason: str):
                 if not pid:
                     continue
                 try:
-                    if "buffer" in plat:
-                        await delete_buffer_gateway_post(str(pid))
-                    elif "instagram" in plat:
-                        token = getattr(job, "ig_access_token", None) or ""
-                        await delete_reel(str(pid), token)
+                    await delete_buffer_gateway_post(str(pid))
                     log.info("kill_switch.deleted_remote", platform=plat, post_id=pid)
                 except Exception as e:
                     log.error("kill_switch.delete_failed", platform=plat, post_id=pid, error=str(e))
@@ -555,11 +639,19 @@ async def _publish_job_async(task: Task, job_id: str):
                 log.warning("publish_job.no_output_files")
                 return
 
+            effective_platforms = _resolve_effective_platforms(job.platforms, job)
+            if not effective_platforms:
+                log.warning("publish_job.no_effective_platforms", platforms=job.platforms)
+                job.approval_status = "approved"
+                job.error_message = "Nenhuma plataforma de publicação configurada ou disponível."
+                await _set_status(session, job, JobStatus.failed)
+                return
+
             await _set_status(session, job, JobStatus.publishing)
             total_parts = len(job.output_files)
 
             success_count = 0
-            for platform in job.platforms:
+            for platform in effective_platforms:
                 for idx, file_path in enumerate(job.output_files, 1):
                     part_no = idx if total_parts > 1 else None
                     tot_no = total_parts if total_parts > 1 else None

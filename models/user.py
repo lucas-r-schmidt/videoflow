@@ -14,16 +14,18 @@ class User(Base):
     __tablename__ = "users"
 
     id:         Mapped[str]      = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
-    google_sub: Mapped[str]      = mapped_column(String, unique=True, index=True)
+    google_sub: Mapped[str|None] = mapped_column(String, unique=True, index=True, nullable=True)
     email:      Mapped[str]      = mapped_column(String, unique=True, index=True)
     name:       Mapped[str]      = mapped_column(String)
     avatar_url: Mapped[str|None] = mapped_column(String, nullable=True)
 
+    # Login por e-mail/senha e controle de acesso (admin aprova os demais usuários)
+    password_hash: Mapped[str|None] = mapped_column(String, nullable=True)
+    role:          Mapped[str]      = mapped_column(String, default="editor")    # admin | editor
+    status:        Mapped[str]      = mapped_column(String, default="pending")   # pending | active | blocked
+    last_login_at: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
+
     # Tokens OAuth por plataforma — armazenados criptografados
-    ig_user_id:       Mapped[str|None] = mapped_column(String, nullable=True)
-    ig_token_enc:     Mapped[str|None] = mapped_column(String, nullable=True)
-    tt_token_enc:     Mapped[str|None] = mapped_column(String, nullable=True)
-    tt_refresh_enc:   Mapped[str|None] = mapped_column(String, nullable=True)
     gd_token_enc:     Mapped[str|None] = mapped_column(String, nullable=True)
     gd_refresh_enc:   Mapped[str|None] = mapped_column(String, nullable=True)
 

@@ -15,8 +15,8 @@ celery_app.config_from_object({
     "task_track_started":                True,
     "task_acks_late":                    True,      # só confirma após conclusão
     "worker_prefetch_multiplier":        1,         # 1 task por vez — econômico em RAM
-    "task_soft_time_limit":              1800,      # 30 min soft limit
-    "task_time_limit":                   2100,      # 35 min hard limit
+    "task_soft_time_limit":              3600,      # 60 min soft limit (suporta vídeos longos sequenciais)
+    "task_time_limit":                   4200,      # 70 min hard limit
     "broker_connection_retry_on_startup": True,
     "task_default_queue":                "celery",
     "beat_schedule": {

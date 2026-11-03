@@ -6,6 +6,7 @@ import './index.css'
 import Login        from './pages/Login'
 import Dashboard    from './pages/Dashboard'
 import Settings     from './pages/Settings'
+import Users        from './pages/Users'
 import AuthCallback from './pages/AuthCallback'
 import Nav          from './components/Nav'
 
@@ -14,6 +15,67 @@ const AuthCtx = createContext(null)
 export const useAuth = () => useContext(AuthCtx)
 
 export const api = axios.create({ baseURL: '/api/v1' })
+
+let refreshPromise = null
+
+function getStoredRefreshToken() {
+  return localStorage.getItem('refresh_token') || localStorage.getItem('videoflow_refresh') || null
+}
+
+function storeTokens(access, refresh) {
+  localStorage.setItem('access_token', access)
+  localStorage.setItem('videoflow_token', access)
+  if (refresh) {
+    localStorage.setItem('refresh_token', refresh)
+    localStorage.setItem('videoflow_refresh', refresh)
+  }
+  api.defaults.headers.common['Authorization'] = 'Bearer ' + access
+}
+
+function clearTokens() {
+  localStorage.removeItem('access_token')
+  localStorage.removeItem('refresh_token')
+  localStorage.removeItem('videoflow_token')
+  localStorage.removeItem('videoflow_refresh')
+  delete api.defaults.headers.common['Authorization']
+}
+
+async function refreshAccessToken() {
+  if (!refreshPromise) {
+    const refreshToken = getStoredRefreshToken()
+    refreshPromise = refreshToken
+      ? axios.post('/auth/refresh', null, { params: { refresh_token: refreshToken } })
+        .then(({ data }) => {
+          storeTokens(data.access_token, data.refresh_token)
+          return data.access_token
+        })
+        .finally(() => { refreshPromise = null })
+      : Promise.reject(new Error('Refresh token ausente'))
+  }
+  return refreshPromise
+}
+
+api.interceptors.response.use(
+  response => response,
+  async error => {
+    const originalRequest = error.config
+    if (error.response?.status !== 401 || originalRequest?._retry || originalRequest?.url?.endsWith('/auth/refresh')) {
+      throw error
+    }
+
+    originalRequest._retry = true
+    try {
+      const token = await refreshAccessToken()
+      originalRequest.headers = originalRequest.headers || {}
+      originalRequest.headers.Authorization = 'Bearer ' + token
+      return api(originalRequest)
+    } catch (refreshError) {
+      clearTokens()
+      window.location.assign('/login')
+      throw refreshError
+    }
+  }
+)
 
 function getStoredToken() {
   return localStorage.getItem('access_token') || localStorage.getItem('videoflow_token') || null
@@ -28,7 +90,7 @@ function AuthProvider({ children }) {
     if (token) {
       localStorage.setItem('access_token', token)
       localStorage.setItem('videoflow_token', token)
-      api.defaults.headers.common['Authorization'] = `Bearer ${token}`
+      api.defaults.headers.common['Authorization'] = 'Bearer ' + token
       fetchMe(token)
     } else {
       setReady(true)
@@ -44,7 +106,7 @@ function AuthProvider({ children }) {
     }
     try {
       const { data } = await axios.get('/auth/me', {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: 'Bearer ' + token }
       })
       setUser(data)
       return data
@@ -63,7 +125,7 @@ function AuthProvider({ children }) {
       localStorage.setItem('refresh_token', refresh)
       localStorage.setItem('videoflow_refresh', refresh)
     }
-    api.defaults.headers.common['Authorization'] = `Bearer ${access}`
+    api.defaults.headers.common['Authorization'] = 'Bearer ' + access
     return await fetchMe(access)
   }
 
@@ -113,6 +175,13 @@ export default function App() {
             <Protected>
               <Nav />
               <Settings />
+            </Protected>
+          } />
+          <Route path="/users" element={
+            <Protected>
+              <Nav />
+              {/* /auth/users também valida admin no backend */}
+              <Users />
             </Protected>
           } />
           <Route path="*" element={<Navigate to="/" />} />

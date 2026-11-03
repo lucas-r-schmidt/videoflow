@@ -8,10 +8,7 @@ import {
 import { api } from '../App'
 
 const PLATFORMS = [
-  { id: 'buffer',    label: 'Buffer (Clipe que Vale)', emoji: '🚀', desc: 'TikTok, Reels e Shorts' },
-  { id: 'instagram', label: 'Instagram Direto',        emoji: '📸', desc: 'Graph API' },
-  { id: 'tiktok',    label: 'TikTok Direto',           emoji: '🎵', desc: 'Posting API' },
-  { id: 'kwai',      label: 'Kwai',                    emoji: '🎬', desc: 'Pacote pronto' },
+  { id: 'buffer', label: 'Buffer Gateway (TikTok, Reels, Shorts)', emoji: '🚀', desc: 'Disparo multi-rede automático' },
 ]
 
 const STATUS_META = {
@@ -45,10 +42,12 @@ const PIPELINE_STEPS = [
 ]
 
 const HOOK_SUGGESTIONS = [
-  { label: '✨ IA Automática', value: '' },
-  { label: '👀 NÃO FAÇA ISSO', value: 'NÃO FAÇA ISSO 👀' },
-  { label: '😱 ESPERE ATÉ O FINAL', value: 'ESPERE ATÉ O FINAL 😱' },
-  { label: '🔥 O SEGREDO REVELADO', value: 'O SEGREDO QUE NINGUÉM CONTA 🔥' },
+  { label: '✨ IA Contextual (Fala Real)', value: '' },
+  { label: '⚡ A Reação que Calou o Estúdio', value: 'A REAÇÃO QUE CALOU O ESTÚDIO 😱' },
+  { label: '❓ Você Faria o Mesmo?', value: 'VOCÊ FARIA O MESMO NO LUGAR DELE? 👀' },
+  { label: '🔥 A Verdade que Ninguém Fala', value: 'A VERDADE QUE NINGUÉM CONTA 🔥' },
+  { label: '🙏 O Gesto que Emocionou', value: 'O GESTO QUE EMOCIONOU A TODOS ❤️' },
+  { label: '🧠 Descobriu em Segundos', value: 'ELE DESCOBRIU EM SEGUNDOS! 🧠' },
 ]
 
 function detectSourceFromInput(raw) {
@@ -89,12 +88,12 @@ export default function Dashboard() {
   const [subtitleStyle, setSubStyle]        = useState('karaoke') // 'karaoke' | 'simple' | 'none'
   const [enableHook, setEnableHook]         = useState(true)
   const [hookText, setHookText]             = useState('')
-  const [maxClipDuration, setMaxClipDuration] = useState(60)
+  const [maxClipDuration, setMaxClipDuration] = useState(70)
   const [splitLongClips, setSplitLongClips] = useState(true)
   const [autoClips, setAutoClips]           = useState(true)
   const [maxClips, setMaxClips]             = useState(3)
   const [jumpCut, setJumpCut]               = useState(true)
-  const [parts, setParts]                   = useState(60)
+  const [parts, setParts]                   = useState(70)
   const [maxSeqParts, setMaxSeqParts]       = useState(0) // 0 = todas as partes
   const [showAdvanced, setShowAdvanced]     = useState(false)
 
@@ -104,6 +103,7 @@ export default function Dashboard() {
   const [enableHeadline, setEnableHeadline] = useState(true)
   const [horizontalFlip, setHorizontalFlip] = useState(false)
   const [watermarkText, setWatermarkText]   = useState('')
+  const [showFairUse, setShowFairUse]       = useState(false)
 
   // ── Compliance, Takedowns & Kill Switch (Sprint 3) ────────────
   const [takedowns, setTakedowns]           = useState([])
@@ -116,6 +116,12 @@ export default function Dashboard() {
   const [platforms, setPlatforms]           = useState(['buffer'])
   const [publishMode, setPublishMode]       = useState('shareNow') // 'shareNow' | 'addToQueue' | 'scheduled'
   const [dueAt, setDueAt]                   = useState(getSuggestedScheduleTime)
+  const [bufferProfiles, setBufferProfiles] = useState([
+    { id: 'clipe-que-vale', name: 'Clipe que Vale', description: 'Canal principal' },
+    { id: 'bible-reels', name: 'Bíblia Reels', description: 'Versículos e reflexões' },
+    { id: 'atlas-do-futuro', name: 'Atlas do Futuro', description: 'Curiosidades e futuro' },
+  ])
+  const [bufferProfile, setBufferProfile]   = useState('clipe-que-vale')
 
   // ── Authorized Channels & Moderation State ──────────────────
   const [showChannelsModal, setShowChannelsModal] = useState(false)
@@ -161,9 +167,22 @@ export default function Dashboard() {
     }
   }, [])
 
+  // ── Fetch Buffer Gateway Profiles ────────────────────────────
+  const fetchBufferProfiles = useCallback(async () => {
+    try {
+      const { data } = await api.get('/jobs/buffer-profiles')
+      if (Array.isArray(data) && data.length) {
+        setBufferProfiles(data)
+      }
+    } catch {
+      // Silencioso; mantém perfis de fallback
+    }
+  }, [])
+
   useEffect(() => {
     fetchChannels()
-  }, [fetchChannels])
+    fetchBufferProfiles()
+  }, [fetchChannels, fetchBufferProfiles])
 
   const handleAddChannel = async (e) => {
     e.preventDefault()
@@ -313,23 +332,53 @@ export default function Dashboard() {
   // ── Apply Smart Presets ───────────────────────────────────────
   const applyPreset = (presetId) => {
     setActivePreset(presetId)
-    if (presetId === 'viral_ai') {
+    if (presetId === 'series') {
+      setTab('highlights')
+      setNichePreset('series')
+      setAspectMode('fill')
+      setSubStyle('karaoke')
+      setJumpCut(false)
+      setHorizontalFlip(true)
+      setSpeedBoost(1.04)
+      setEnableHook(true)
+      setMaxClipDuration(70)
+      setSplitLongClips(true)
+      setAutoClips(true)
+      setBufferProfile('clipe-que-vale')
+      setShowAdvanced(false)
+    } else if (presetId === 'biblico') {
+      setTab('highlights')
+      setNichePreset('biblico')
+      setAspectMode('fill')
+      setSubStyle('karaoke')
+      setJumpCut(false)
+      setHorizontalFlip(true)
+      setSpeedBoost(1.04)
+      setEnableHook(true)
+      setMaxClipDuration(70)
+      setSplitLongClips(true)
+      setAutoClips(true)
+      setBufferProfile('bible-reels')
+      setShowAdvanced(false)
+    } else if (presetId === 'viral_ai') {
       setTab('highlights')
       setAspectMode('fill')
       setSubStyle('karaoke')
       setEnableHook(true)
-      setMaxClipDuration(60)
+      setMaxClipDuration(70)
       setSplitLongClips(true)
       setAutoClips(true)
       setJumpCut(true)
+      setBufferProfile('clipe-que-vale')
       setShowAdvanced(false)
     } else if (presetId === 'series_parts') {
       setTab('sequential')
       setAspectMode('fill')
       setSubStyle('karaoke')
       setEnableHook(true)
-      setParts(60)
+      setParts(70)
       setMaxSeqParts(0)
+      setBufferProfile('clipe-que-vale')
       setShowAdvanced(false)
     } else if (presetId === 'custom') {
       setShowAdvanced(true)
@@ -484,6 +533,7 @@ export default function Dashboard() {
           publish_mode:      effectivePubMode,
           due_at:            dueAtIso,
           requires_approval: requiresApproval,
+          buffer_profile:    bufferProfile,
         }
         const { data } = await api.post('/jobs/', payload)
         createdJob = data
@@ -514,6 +564,7 @@ export default function Dashboard() {
           formData.append('hook_text', hookText.trim())
         }
         formData.append('publish_mode', effectivePubMode)
+        formData.append('buffer_profile', bufferProfile)
         if (dueAtIso) {
           formData.append('due_at', dueAtIso)
         }
@@ -783,7 +834,35 @@ export default function Dashboard() {
               </div>
 
               {/* Presets Rápidos de 1 Clique */}
-              <div className="preset-grid">
+              <div className="preset-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))' }}>
+                <button
+                  type="button"
+                  className={`choice-card ${activePreset === 'series' ? 'selected' : ''}`}
+                  onClick={() => applyPreset('series')}
+                >
+                  <div className="choice-card-top">
+                    <span>🎬 Séries / Suspense</span>
+                    <span className="badge badge-info" style={{ fontSize: '.62rem', padding: '1px 6px' }}>Alta Retenção</span>
+                  </div>
+                  <div className="choice-card-desc">
+                    O Mentalista, Suits, etc. Deduções geniais, blefes e interrogatórios em 9:16 com fala contínua.
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={`choice-card ${activePreset === 'biblico' ? 'selected' : ''}`}
+                  onClick={() => applyPreset('biblico')}
+                >
+                  <div className="choice-card-top">
+                    <span>✝️ Bíblico / The Chosen</span>
+                    <span className="badge badge-success" style={{ fontSize: '.62rem', padding: '1px 6px' }}>Cinema 9:16</span>
+                  </div>
+                  <div className="choice-card-desc">
+                    Tela cheia sem barras, foco no orador, fala natural contínua e legendas sincronizadas.
+                  </div>
+                </button>
+
                 <button
                   type="button"
                   className={`choice-card ${activePreset === 'viral_ai' ? 'selected' : ''}`}
@@ -794,7 +873,7 @@ export default function Dashboard() {
                     <span className="badge badge-info" style={{ fontSize: '.62rem', padding: '1px 6px' }}>Recomendado</span>
                   </div>
                   <div className="choice-card-desc">
-                    IA acha os clímax (60s), Jump Cut ativo, legenda Karaokê e gancho no topo.
+                    IA acha os clímax (~70s monetizáveis), Jump Cut ativo, legenda Karaokê e gancho no topo.
                   </div>
                 </button>
 
@@ -831,8 +910,10 @@ export default function Dashboard() {
                   <span>Nicho / Tom do Conteúdo</span>
                   <span style={{ fontSize: '.72rem', color: 'var(--text-dim)' }}>Direciona a IA para o clímax e a copy ideais</span>
                 </div>
-                <div className="choice-grid-3">
+                <div className="choice-grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
                   {[
+                    { id: 'series',    icon: '🎬', title: 'Séries & Cinema', desc: 'O Mentalista, Suits: deduções, interrogatórios e blefes' },
+                    { id: 'biblico',   icon: '✝️', title: 'Bíblico / The Chosen', desc: 'Fé, parábolas, reflexão e mensagens de esperança' },
                     { id: 'emotional', icon: '🤝', title: 'Ajuda / Emoção', desc: 'Caridade, superação, lágrimas e reflexão (John Leitão, Valentim)' },
                     { id: 'debate',    icon: '🎙️', title: 'Debate / Futebol', desc: 'Mesas-redondas, polêmicas, confrontos e bastidores' },
                     { id: 'general',   icon: '⚡', title: 'Geral / Variedades', desc: 'Clímax dinâmico, revelações e curiosidades de alto impacto' },
@@ -965,7 +1046,7 @@ export default function Dashboard() {
                     <input
                       className="input"
                       style={{ fontSize: '.84rem', padding: '9px 12px', marginBottom: 8 }}
-                      placeholder="Deixe em branco para a IA criar o gancho ideal ou digite aqui (ex: NÃO FAÇA ISSO 👀)"
+                      placeholder="Deixe em branco para a IA criar o gancho contextual perfeito ou digite aqui (ex: A REAÇÃO DO CONVIDADO 🔥)"
                       value={hookText}
                       onChange={e => setHookText(e.target.value)}
                     />
@@ -987,90 +1068,125 @@ export default function Dashboard() {
               </div>
 
               {/* ── Tratamentos Audiovisuais Fair Use & Anti-Content ID (Sprint 2) ── */}
+              {/* ── Tratamentos Audiovisuais Fair Use & Anti-Content ID (Gaveta Retrátil) ── */}
               <div style={{
                 marginTop: 16,
-                padding: '12px 14px',
-                background: 'rgba(234,179,8,0.05)',
+                background: 'rgba(234,179,8,0.04)',
                 borderRadius: 10,
                 border: '1px solid rgba(234,179,8,0.2)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10
+                overflow: 'hidden'
               }}>
-                <div style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Shield size={15} color="#eab308" /> Proteção Anti-Content ID & Fair Use
-                </div>
-                <div className="choice-grid-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                  <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowFairUse(!showFairUse)}
+                  style={{
+                    width: '100%',
+                    padding: '12px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'var(--text-main)',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Shield size={16} color="#eab308" />
                     <div>
-                      <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Trilha Neutra (BGM) 🎵</div>
-                      <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Música de fundo sutil</div>
+                      <div style={{ fontSize: '.84rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                        Proteção Anti-Content ID & Fair Use
+                      </div>
+                      <div style={{ fontSize: '.71rem', color: 'var(--text-muted)' }}>
+                        {showFairUse
+                          ? 'Clique para recolher os ajustes de áudio e proteção'
+                          : `Ativo: Trilha ${enableBgm ? 'ON' : 'OFF'} • Speed ${speedBoost > 1 ? '1.03x' : '1.0x'} • Headline ${enableHeadline ? 'ON' : 'OFF'}`}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${enableBgm ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() => setEnableBgm(!enableBgm)}
-                    >
-                      {enableBgm ? 'Ativo' : 'Off'}
-                    </button>
                   </div>
+                  <span className="badge badge-outline" style={{ fontSize: '.72rem', borderColor: 'rgba(234,179,8,0.35)' }}>
+                    {showFairUse ? 'Recolher ▲' : 'Configurar ⚙️'}
+                  </span>
+                </button>
 
-                  <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Aceleração 1.03x ⚡</div>
-                      <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Altera pitch & tempo</div>
-                    </div>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${speedBoost > 1.0 ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() => setSpeedBoost(speedBoost > 1.0 ? 1.0 : 1.03)}
-                    >
-                      {speedBoost > 1.0 ? '1.03x' : '1.0x'}
-                    </button>
-                  </div>
+                {showFairUse && (
+                  <div style={{ padding: '0 14px 14px 14px' }}>
+                    <div className="choice-grid-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
+                      <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Trilha Neutra (BGM) 🎵</div>
+                          <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Música de fundo sutil</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-xs ${enableBgm ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => setEnableBgm(!enableBgm)}
+                        >
+                          {enableBgm ? 'Ativo' : 'Off'}
+                        </button>
+                      </div>
 
-                  <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Headline Superior 🏷️</div>
-                      <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Banner persistente</div>
-                    </div>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${enableHeadline ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() => setEnableHeadline(!enableHeadline)}
-                    >
-                      {enableHeadline ? 'Ativo' : 'Off'}
-                    </button>
-                  </div>
+                      <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Aceleração 1.03x ⚡</div>
+                          <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Altera pitch & tempo</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-xs ${speedBoost > 1.0 ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => setSpeedBoost(speedBoost > 1.0 ? 1.0 : 1.03)}
+                        >
+                          {speedBoost > 1.0 ? '1.03x' : '1.0x'}
+                        </button>
+                      </div>
 
-                  <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Espelhar Vídeo (Flip) 🪞</div>
-                      <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Inversão óptica anti-hash</div>
-                    </div>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${horizontalFlip ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() => setHorizontalFlip(!horizontalFlip)}
-                    >
-                      {horizontalFlip ? 'Ativo' : 'Off'}
-                    </button>
-                  </div>
+                      <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Headline Superior 🏷️</div>
+                          <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Banner persistente</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-xs ${enableHeadline ? 'btn-primary' : 'btn-outline'}`}
+                          onClick={() => setEnableHeadline(!enableHeadline)}
+                        >
+                          {enableHeadline ? 'Ativo' : 'Off'}
+                        </button>
+                      </div>
 
-                  <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Marca d'Água do Canal ✍️</div>
-                      <span style={{ fontSize: '.64rem', color: 'var(--text-dim)' }}>Opcional</span>
+                      {showAdvanced && (
+                        <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div>
+                            <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Espelhar Vídeo (Flip) 🪞</div>
+                            <div style={{ fontSize: '.68rem', color: 'var(--text-muted)' }}>Inversão óptica anti-hash (Avançado)</div>
+                          </div>
+                          <button
+                            type="button"
+                            className={`btn btn-xs ${horizontalFlip ? 'btn-primary' : 'btn-outline'}`}
+                            onClick={() => setHorizontalFlip(!horizontalFlip)}
+                          >
+                            {horizontalFlip ? 'Ativo' : 'Off'}
+                          </button>
+                        </div>
+                      )}
+
+                      <div style={{ padding: '8px 10px', background: 'var(--surface-2)', borderRadius: 8, border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ fontSize: '.78rem', fontWeight: 700 }}>Marca d'Água do Canal ✍️</div>
+                          <span style={{ fontSize: '.64rem', color: 'var(--text-dim)' }}>Opcional</span>
+                        </div>
+                        <input
+                          className="input"
+                          placeholder="Ex: @seucanaldecortes"
+                          value={watermarkText}
+                          onChange={e => setWatermarkText(e.target.value)}
+                          style={{ fontSize: '.74rem', padding: '3px 8px', height: 28 }}
+                        />
+                      </div>
                     </div>
-                    <input
-                      className="input"
-                      placeholder="Ex: @seucanaldecortes"
-                      value={watermarkText}
-                      onChange={e => setWatermarkText(e.target.value)}
-                      style={{ fontSize: '.74rem', padding: '3px 8px', height: 28 }}
-                    />
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Painel de Ajustes Finos de Duração, Partes e Jump Cut */}
@@ -1088,18 +1204,16 @@ export default function Dashboard() {
                       <div>
                         <div className="label" style={{ marginBottom: 8 }}>
                           <span>Duração Alvo do Clipe: <b style={{ color: 'var(--primary-lit)' }}>{maxClipDuration}s</b></span>
-                          <span style={{ fontSize: '.72rem', color: 'var(--text-dim)' }}>
-                            {maxClipDuration <= 60 ? '⚡ Ideal para Shorts/Reels' : '🎬 História estendida'}
+                          <span style={{ fontSize: '.72rem', color: '#34d399', fontWeight: 600 }}>
+                            💰 Garantia de Monetização (+60s no TikTok, Reels e Shorts)
                           </span>
                         </div>
                         <div className="pill-row">
                           {[
-                            { s: 30, l: '30s (Rápido)' },
-                            { s: 45, l: '45s (Dinâmico)' },
-                            { s: 60, l: '60s (Padrão Viral)' },
-                            { s: 90, l: '90s (Reels)' },
-                            { s: 120, l: '2 min (Narrativa)' },
-                            { s: 180, l: '3 min (Completo)' },
+                            { s: 68, l: '💰 68s (Monetiza TikTok)' },
+                            { s: 72, l: '💰 72s (Recomendado)' },
+                            { s: 80, l: '💰 80s (História Completa)' },
+                            { s: 85, l: '⏱️ 85s (Máximo Reels 90s)' },
                           ].map(({ s, l }) => (
                             <button
                               key={s}
@@ -1113,16 +1227,16 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      {maxClipDuration > 60 && (
+                      {maxClipDuration > 70 && (
                         <div style={{
                           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                           padding: '10px 12px', background: 'var(--surface-2)', borderRadius: 10, border: '1px solid var(--border)'
                         }}>
                           <div>
-                            <div style={{ fontSize: '.82rem', fontWeight: 700 }}>Dividir em partes se passar de 60s</div>
+                            <div style={{ fontSize: '.82rem', fontWeight: 700 }}>Dividir em partes se passar de 70s</div>
                             <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>
                               {splitLongClips
-                                ? 'Gera Parte 1, Parte 2… cortando em pausas naturais da fala (compatível com Shorts)'
+                                ? 'Gera Parte 1, Parte 2… de ~68s cada (monetiza no TikTok e cabe no Reels/Shorts)'
                                 : 'Mantém 1 vídeo longo único sem fatiar'}
                             </div>
                           </div>
@@ -1193,16 +1307,24 @@ export default function Dashboard() {
                       <div>
                         <div className="label" style={{ marginBottom: 8 }}>
                           <span>Duração de cada parte sequencial: <b style={{ color: 'var(--primary-lit)' }}>{parts}s</b></span>
+                          <span style={{ fontSize: '.72rem', color: '#34d399', fontWeight: 600 }}>
+                            💰 Passa de 60s (Monetiza no TikTok) e cabe nos Reels (até 90s) e Shorts
+                          </span>
                         </div>
                         <div className="pill-row">
-                          {[30, 45, 60, 90, 120, 180].map(s => (
+                          {[
+                            { s: 68, l: '💰 68s (Monetiza)' },
+                            { s: 72, l: '💰 72s (Recomendado)' },
+                            { s: 80, l: '💰 80s (Narrativa)' },
+                            { s: 85, l: '⏱️ 85s (Máximo Reels)' },
+                          ].map(({ s, l }) => (
                             <button
                               key={s}
                               type="button"
                               className={`pill ${parts === s ? 'active' : ''}`}
                               onClick={() => setParts(s)}
                             >
-                              {s}s
+                              {l}
                             </button>
                           ))}
                         </div>
@@ -1211,17 +1333,15 @@ export default function Dashboard() {
                       <div>
                         <div className="label" style={{ marginBottom: 8 }}>
                           <span>Quantidade de Partes a Gerar</span>
-                          <span style={{ fontSize: '.72rem', color: 'var(--text-dim)' }}>Corte inteligente nas pausas de voz</span>
+                          <span style={{ fontSize: '.72rem', color: 'var(--text-dim)' }}>Corte inteligente nas pausas de voz (máx. 10 partes)</span>
                         </div>
                         <div className="pill-row">
                           {[
-                            { v: 0, l: '🎬 Vídeo Inteiro (Automático)' },
+                            { v: 0, l: '🎬 Automático (Até 10 partes)' },
                             { v: 2, l: '2 partes' },
                             { v: 3, l: '3 partes' },
                             { v: 5, l: '5 partes' },
                             { v: 10, l: '10 partes' },
-                            { v: 20, l: '20 partes' },
-                            { v: 50, l: 'Até 50 partes' },
                           ].map(({ v, l }) => (
                             <button
                               key={v}
@@ -1264,7 +1384,7 @@ export default function Dashboard() {
                     <span className="badge badge-success" style={{ fontSize: '.62rem', padding: '1px 6px' }}>Automático</span>
                   </div>
                   <div className="choice-card-desc">
-                    Envia os cortes prontos com título e copy viral para o Buffer Gateway ou redes conectadas.
+                    Envia os cortes prontos com título e copy viral para o Buffer Gateway (TikTok, Reels e Shorts).
                   </div>
                 </button>
 
@@ -1284,20 +1404,55 @@ export default function Dashboard() {
 
               {destinationMode === 'publish' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  {/* Seleção de Canais */}
+                  {/* Destino Unificado */}
+                  <div style={{
+                    padding: '12px 14px',
+                    background: 'rgba(56, 189, 248, 0.05)',
+                    border: '1px solid rgba(56, 189, 248, 0.2)',
+                    borderRadius: 10,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ fontSize: '1.4rem' }}>🚀</span>
+                      <div>
+                        <div style={{ fontSize: '.86rem', fontWeight: 700, color: 'var(--text)' }}>
+                          Buffer Gateway (Multi-Rede Ativo)
+                        </div>
+                        <div style={{ fontSize: '.74rem', color: 'var(--text-muted)' }}>
+                          Publicação automática e simultânea no TikTok, Instagram Reels e YouTube Shorts.
+                        </div>
+                      </div>
+                    </div>
+                    <span className="badge badge-success" style={{ fontSize: '.7rem' }}>Canal Único</span>
+                  </div>
+
+                  {/* Seletor de Perfil do Buffer Gateway */}
                   <div>
-                    <div className="label" style={{ marginBottom: 6 }}>Canais de Destino</div>
+                    <div className="label" style={{ marginBottom: 6 }}>
+                      <span>Perfil de Envio do Buffer</span>
+                      <span style={{ fontSize: '.72rem', color: 'var(--text-dim)' }}>
+                        Selecione a conta/marca de destino dos cortes
+                      </span>
+                    </div>
                     <div className="pill-row">
-                      {PLATFORMS.map(({ id, label, emoji }) => (
-                        <button
-                          key={id}
-                          type="button"
-                          className={`pill ${platforms.includes(id) ? 'active' : ''}`}
-                          onClick={() => togglePlatform(id)}
-                        >
-                          {emoji} {label}
-                        </button>
-                      ))}
+                      {bufferProfiles.map(p => {
+                        const isSelected = bufferProfile === p.id
+                        const icon = p.id.includes('bible') ? '✝️' : p.id.includes('atlas') ? '🌍' : '🚀'
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className={`pill ${isSelected ? 'active' : ''}`}
+                            onClick={() => setBufferProfile(p.id)}
+                            style={{ gap: 6, fontWeight: isSelected ? 700 : 500 }}
+                          >
+                            <span>{icon}</span>
+                            <span>{p.name}</span>
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
 
@@ -1658,6 +1813,18 @@ export default function Dashboard() {
                           </span>
                         )}
 
+                        {job.status === 'done' && (
+                          <span className="badge badge-success" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            💰 Monetizável (+60s)
+                          </span>
+                        )}
+
+                        {job.buffer_profile && (
+                          <span className="badge badge-info" title="Perfil Buffer de Destino">
+                            {job.buffer_profile.includes('bible') ? '✝️' : job.buffer_profile.includes('atlas') ? '🌍' : '🚀'} {job.buffer_profile}
+                          </span>
+                        )}
+
                         {job.publish_mode === 'addToQueue' && (
                           <span className="badge badge-info">📥 Fila Buffer</span>
                         )}
@@ -1843,7 +2010,9 @@ export default function Dashboard() {
                           <div>
                             <div className="label" style={{ marginBottom: 6 }}>
                               <span>Clipes Gerados ({outputs.length})</span>
-                              <span style={{ fontSize: '.72rem', color: '#34d399' }}>Prontos em 9:16 HD</span>
+                              <span style={{ fontSize: '.72rem', color: '#34d399', fontWeight: 600 }}>
+                                💰 9:16 HD • Elegível para Monetização TikTok (+60s)
+                              </span>
                             </div>
                             <div className="pill-row">
                               {outputs.map((fileUrl, idx) => (

@@ -1,43 +1,130 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
-import { Lock, Sparkles, ArrowRight, ShieldCheck } from 'lucide-react'
+import { Lock, Sparkles, ArrowRight, ShieldCheck, Mail, UserPlus } from 'lucide-react'
 import { useAuth } from '../App'
+
+const BOX = {
+  err: {
+    background: 'rgba(239, 68, 68, 0.14)',
+    border: '1px solid rgba(239, 68, 68, 0.35)',
+    color: '#f87171',
+  },
+  ok: {
+    background: 'rgba(34, 197, 94, 0.12)',
+    border: '1px solid rgba(34, 197, 94, 0.35)',
+    color: '#4ade80',
+  },
+}
 
 export default function Login() {
   const { user, saveTokens } = useAuth()
   const nav = useNavigate()
-  const [devLoading, setDevLoading] = useState(false)
+  const [params] = useSearchParams()
+  const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [okMsg, setOkMsg] = useState('')
   const [pin, setPin] = useState('')
-  const [authTab, setAuthTab] = useState('pin') // 'pin' | 'google'
+  const [authTab, setAuthTab] = useState('login') // 'login' | 'register' | 'pin' | 'google'
+
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [adminPin, setAdminPin] = useState('')
 
   useEffect(() => { if (user) nav('/') }, [user])
 
-  async function handleDevLogin(pinValue) {
-    const finalPin = pinValue !== undefined ? pinValue : pin
-    const trimmed = (finalPin || '').trim()
+  useEffect(() => {
+    if (params.get('pending')) setOkMsg('Cadastro recebido! Aguarde a aprovação do administrador para acessar.')
+    if (params.get('blocked')) setErrorMsg('Conta bloqueada. Fale com o administrador.')
+  }, [])
+
+  function switchTab(tab) {
+    setAuthTab(tab)
+    setErrorMsg('')
+    setOkMsg('')
+  }
+
+  function errText(err) {
+    const detail = err.response?.data?.detail
+    if (Array.isArray(detail)) return detail.map(d => d.msg).join(' ')
+    return detail || err.message || 'Erro ao conectar ao servidor.'
+  }
+
+  async function finishLogin(data) {
+    const loadedUser = await saveTokens(data.access_token, data.refresh_token)
+    if (loadedUser) nav('/')
+    else setErrorMsg('Falha ao validar sessão.')
+  }
+
+  async function handlePinLogin() {
+    const trimmed = (pin || '').trim()
     if (!trimmed) {
       setErrorMsg('Por favor, informe o PIN de acesso.')
       return
     }
-    setDevLoading(true)
-    setErrorMsg('')
+    setLoading(true); setErrorMsg('')
     try {
       const { data } = await axios.post(`/auth/dev-login?pin=${encodeURIComponent(trimmed)}`, { pin: trimmed })
-      const loadedUser = await saveTokens(data.access_token, data.refresh_token)
-      if (loadedUser) {
-        nav('/')
-      } else {
-        setErrorMsg('Falha ao validar sessão.')
-      }
+      await finishLogin(data)
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Erro ao conectar ao servidor.'
-      setErrorMsg(msg)
+      setErrorMsg(errText(err))
     } finally {
-      setDevLoading(false)
+      setLoading(false)
     }
   }
+
+  async function handleEmailLogin(e) {
+    e?.preventDefault()
+    if (!email.trim() || !password) {
+      setErrorMsg('Informe e-mail e senha.')
+      return
+    }
+    setLoading(true); setErrorMsg(''); setOkMsg('')
+    try {
+      const { data } = await axios.post('/auth/login', { email: email.trim(), password })
+      await finishLogin(data)
+    } catch (err) {
+      setErrorMsg(errText(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleRegister(e) {
+    e?.preventDefault()
+    if (!name.trim() || !email.trim() || !password) {
+      setErrorMsg('Preencha nome, e-mail e senha.')
+      return
+    }
+    setLoading(true); setErrorMsg(''); setOkMsg('')
+    try {
+      const { data } = await axios.post('/auth/register', {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        pin: adminPin.trim() || null,
+      })
+      setOkMsg(data.message || 'Cadastro enviado!')
+      setPassword('')
+      if (data.status === 'active') setAuthTab('login')
+    } catch (err) {
+      setErrorMsg(errText(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const msgStyle = (kind) => ({
+    ...BOX[kind],
+    padding: '10px 12px',
+    borderRadius: 10,
+    fontSize: '.8rem',
+    marginBottom: 14,
+    textAlign: 'left',
+  })
+
+  const inputStyle = { padding: '12px' }
 
   return (
     <div className="page" style={{ justifyContent: 'center', padding: '24px' }}>
@@ -66,95 +153,97 @@ export default function Login() {
           Cortes Virais 9:16 com IA
         </h1>
         <p style={{ color: 'var(--text-muted)', fontSize: '.86rem', marginBottom: 22, lineHeight: 1.55 }}>
-          Diretor multimodal IA, Jump Cut automático, legendas Karaokê e disparo direto para TikTok, Reels e Shorts.
+          Entre com sua conta. Novos cadastros precisam da aprovação do administrador.
         </p>
 
-        {/* Highlights rápidos */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: 8,
-          marginBottom: 22,
-          padding: '10px',
-          background: 'rgba(255, 255, 255, 0.025)',
-          borderRadius: 12,
-          border: '1px solid var(--border)'
-        }}>
-          {[
-            ['Gemini + Whisper', 'Clímax IA'],
-            ['9:16 + Karaokê', 'Auto Render'],
-            ['Buffer Gateway', 'Multi-Rede']
-          ].map(([title, sub]) => (
-            <div key={title} style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '.78rem', fontWeight: 700, color: 'var(--primary-lit)' }}>{title}</div>
-              <div style={{ fontSize: '.68rem', color: 'var(--text-dim)', marginTop: 2 }}>{sub}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Seletor rápido de método */}
-        <div className="tabs" style={{ marginBottom: 18 }}>
-          <button
-            type="button"
-            className={`tab ${authTab === 'pin' ? 'active' : ''}`}
-            onClick={() => { setAuthTab('pin'); setErrorMsg('') }}
-          >
-            <Lock size={14} /> PIN do Studio
+        <div className="tabs" style={{ marginBottom: 18, flexWrap: 'wrap' }}>
+          <button type="button" className={`tab ${authTab === 'login' ? 'active' : ''}`} onClick={() => switchTab('login')}>
+            <Mail size={14} /> Entrar
           </button>
-          <button
-            type="button"
-            className={`tab ${authTab === 'google' ? 'active' : ''}`}
-            onClick={() => { setAuthTab('google'); setErrorMsg('') }}
-          >
-            <ShieldCheck size={14} /> Conta Google
+          <button type="button" className={`tab ${authTab === 'register' ? 'active' : ''}`} onClick={() => switchTab('register')}>
+            <UserPlus size={14} /> Criar conta
+          </button>
+          <button type="button" className={`tab ${authTab === 'pin' ? 'active' : ''}`} onClick={() => switchTab('pin')}>
+            <Lock size={14} /> PIN
+          </button>
+          <button type="button" className={`tab ${authTab === 'google' ? 'active' : ''}`} onClick={() => switchTab('google')}>
+            <ShieldCheck size={14} /> Google
           </button>
         </div>
 
-        {errorMsg && (
-          <div style={{
-            background: 'rgba(239, 68, 68, 0.14)',
-            border: '1px solid rgba(239, 68, 68, 0.35)',
-            color: '#f87171',
-            padding: '10px 12px',
-            borderRadius: 10,
-            fontSize: '.8rem',
-            marginBottom: 14,
-            textAlign: 'left'
-          }}>
-            ⚠️ {errorMsg}
-          </div>
+        {errorMsg && <div style={msgStyle('err')}>⚠️ {errorMsg}</div>}
+        {okMsg && <div style={msgStyle('ok')}>✅ {okMsg}</div>}
+
+        {authTab === 'login' && (
+          <form onSubmit={handleEmailLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <input
+              type="email" placeholder="E-mail" value={email}
+              onChange={e => setEmail(e.target.value)}
+              className="input" style={inputStyle} autoComplete="email" autoFocus
+            />
+            <input
+              type="password" placeholder="Senha" value={password}
+              onChange={e => setPassword(e.target.value)}
+              className="input" style={inputStyle} autoComplete="current-password"
+            />
+            <button type="submit" disabled={loading || !email.trim() || !password} className="btn btn-cta">
+              <Sparkles size={16} />
+              {loading ? 'Entrando…' : 'Entrar'}
+              <ArrowRight size={16} />
+            </button>
+          </form>
         )}
 
-        {authTab === 'pin' ? (
+        {authTab === 'register' && (
+          <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <input
+              type="text" placeholder="Seu nome" value={name}
+              onChange={e => setName(e.target.value)}
+              className="input" style={inputStyle} autoComplete="name" autoFocus
+            />
+            <input
+              type="email" placeholder="E-mail" value={email}
+              onChange={e => setEmail(e.target.value)}
+              className="input" style={inputStyle} autoComplete="email"
+            />
+            <input
+              type="password" placeholder="Senha (mín. 6 caracteres)" value={password}
+              onChange={e => setPassword(e.target.value)}
+              className="input" style={inputStyle} autoComplete="new-password"
+            />
+            <input
+              type="password" placeholder="PIN (apenas para o e-mail do administrador)" value={adminPin}
+              onChange={e => setAdminPin(e.target.value)}
+              className="input" style={{ ...inputStyle, fontSize: '.8rem' }} autoComplete="off"
+            />
+            <button type="submit" disabled={loading} className="btn btn-cta">
+              <UserPlus size={16} />
+              {loading ? 'Enviando…' : 'Solicitar acesso'}
+            </button>
+          </form>
+        )}
+
+        {authTab === 'pin' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <input
               type="password"
               placeholder="Digite o PIN de acesso"
               value={pin}
               onChange={e => setPin(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleDevLogin(pin)}
+              onKeyDown={e => e.key === 'Enter' && handlePinLogin()}
               className="input"
-              style={{
-                textAlign: 'center',
-                letterSpacing: 5,
-                fontWeight: 800,
-                fontSize: '1.1rem',
-                padding: '13px'
-              }}
+              style={{ textAlign: 'center', letterSpacing: 5, fontWeight: 800, fontSize: '1.1rem', padding: '13px' }}
               autoFocus
             />
-            <button
-              type="button"
-              onClick={() => handleDevLogin(pin)}
-              disabled={devLoading || !pin.trim()}
-              className="btn btn-cta"
-            >
+            <button type="button" onClick={handlePinLogin} disabled={loading || !pin.trim()} className="btn btn-cta">
               <Sparkles size={16} />
-              {devLoading ? 'Desbloqueando Studio…' : 'Desbloquear Studio'}
+              {loading ? 'Desbloqueando Studio…' : 'Desbloquear Studio'}
               <ArrowRight size={16} />
             </button>
           </div>
-        ) : (
+        )}
+
+        {authTab === 'google' && (
           <div>
             <a href="/auth/google/login" style={{ display: 'block', textDecoration: 'none' }}>
               <button type="button" className="btn btn-google" style={{ width: '100%', padding: '13px' }}>

@@ -46,7 +46,7 @@ services:
       resources:
         limits:
           memory: 300M # FastAPI leve, 1 worker
-          cpus: "0.5"
+          cpus: "0.4"
 
   # ── 2. Celery Worker (único — processamento sequencial) ────────
   #    1 worker evita OOM: Whisper + FFmpeg não rodam juntos
@@ -73,8 +73,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 2000M # FFmpeg leve (Groq processa Whisper e LLM externamente)
-          cpus: "1.0"
+          memory: 2000M # FFmpeg otimizado
+          cpus: "1.6"
 
   # ── 3. Celery Beat (agendamento de publicações) ────────────────
   beat:

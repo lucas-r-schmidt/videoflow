@@ -19,16 +19,7 @@ class Settings(BaseSettings):
     # Segurança
     FERNET_KEY: str
     ADMIN_PIN: str = "240810"
-
-    # Instagram
-    INSTAGRAM_APP_ID: str = ""
-    INSTAGRAM_APP_SECRET: str = ""
-    INSTAGRAM_REDIRECT_URI: str = ""
-
-    # TikTok
-    TIKTOK_CLIENT_KEY: str = ""
-    TIKTOK_CLIENT_SECRET: str = ""
-    TIKTOK_REDIRECT_URI: str = ""
+    ADMIN_EMAIL: str = "lucas.r.schmidt@gmail.com"
 
     # Google Drive
     GOOGLE_CLIENT_ID: str = ""
@@ -37,6 +28,11 @@ class Settings(BaseSettings):
 
     # Whisper
     WHISPER_MODEL: str = "large-v3-turbo"
+
+    # Renderização e Desempenho (fast = 720x1280 otimizado para 2 CPUs | hq = 1080x1920 Full HD)
+    RENDER_PRESET: str = "fast"
+    FFMPEG_PRESET: str = "veryfast"
+    FFMPEG_THREADS: int = 2
 
     # LLM (Gemini / Groq / Cerebras / OpenRouter / OpenAI / Ollama)
     GEMINI_API_KEY: str = ""

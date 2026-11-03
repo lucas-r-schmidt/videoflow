@@ -40,7 +40,7 @@ class ChannelUpdate(BaseModel):
 class ChannelResponse(BaseModel):
     id: str
     name: str
-    channel_id: str
+    channel_id: str | None = None
     handle: str | None = None
     channel_url: str | None = None
     policy_notes: str | None = None
@@ -59,7 +59,7 @@ def _serialize(ch: AuthorizedChannel) -> ChannelResponse:
     return ChannelResponse(
         id=ch.id,
         name=ch.name,
-        channel_id=ch.channel_id,
+        channel_id=ch.channel_id or ch.id,
         handle=ch.handle,
         channel_url=ch.channel_url,
         policy_notes=ch.policy_notes,

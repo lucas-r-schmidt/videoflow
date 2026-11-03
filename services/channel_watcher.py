@@ -149,21 +149,28 @@ async def run_channel_watcher(
                 logger.info("channel_watcher.skipped_not_ready", url=video_url, reason=reason)
                 continue
 
-            # Cria Job automático com todas as proteções Fair Use ativas
+            # Define perfil do Buffer de acordo com o canal
+            ch_profile = "clipe-que-vale"
+            ch_str = f"{ch.name} {ch.handle or ''} {ch.channel_url or ''}".lower()
+            if any(k in ch_str for k in ("chosen", "biblia", "jesus", "fe", "gospel", "oracao")):
+                ch_profile = "bible-reels"
+
+            # Cria Job automático com todas as proteções Fair Use ativas e duração monetizável (>60s)
             job_id = str(uuid.uuid4())
             job = Job(
                 id=job_id,
                 user_id=None,
                 source_type="youtube",
                 source_url=video_url,
-                cut_mode="highlights_single",
-                part_duration=60,
-                max_clip_duration=60,
+                cut_mode="highlights",
+                part_duration=72,
+                max_clip_duration=72,
                 max_clips=3,
                 platforms=["buffer"],
+                buffer_profile=ch_profile,
                 subtitle_style="karaoke",
                 aspect_mode="fill",
-                niche_preset="general",
+                niche_preset="biblico" if ch_profile == "bible-reels" else "general",
                 enable_hook=True,
                 enable_bgm=True,
                 speed_boost=1.03,

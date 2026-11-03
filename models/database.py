@@ -57,8 +57,8 @@ class Job(Base):
     source_url:     Mapped[str | None]    = mapped_column(String, nullable=True)
     drive_file_id:  Mapped[str | None]    = mapped_column(String, nullable=True)
     cut_mode:       Mapped[str]           = mapped_column(String)          # highlights | sequential
-    part_duration:  Mapped[int]           = mapped_column(Integer, default=60)
-    max_clip_duration: Mapped[int]        = mapped_column(Integer, default=60)
+    part_duration:  Mapped[int]           = mapped_column(Integer, default=72)
+    max_clip_duration: Mapped[int]        = mapped_column(Integer, default=72)
     max_clips:      Mapped[int]           = mapped_column(Integer, default=3)
     platforms:      Mapped[list]          = mapped_column(JSON, default=list)
     subtitle_style: Mapped[str]           = mapped_column(String, default="none")  # none | simple | karaoke
@@ -92,6 +92,7 @@ class Job(Base):
 
     # Rastreamento de Publicação Externa & Kill Switch (Sprint 3)
     platform_post_ids: Mapped[str]        = mapped_column(Text, default="[]", nullable=True) # JSON list de post IDs externos
+    buffer_profile:    Mapped[str | None] = mapped_column(String, default="clipe-que-vale", nullable=True)
 
     created_at:     Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow)
     updated_at:     Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -183,9 +184,17 @@ async def init_db():
             "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS horizontal_flip BOOLEAN DEFAULT FALSE;",
             "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS watermark_text VARCHAR;",
             "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS platform_post_ids TEXT DEFAULT '[]';",
+            "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS buffer_profile VARCHAR DEFAULT 'clipe-que-vale';",
             "ALTER TABLE authorized_channels ADD COLUMN IF NOT EXISTS auto_watch BOOLEAN DEFAULT TRUE;",
             "ALTER TABLE authorized_channels ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMP;",
             "ALTER TABLE authorized_channels ADD COLUMN IF NOT EXISTS last_video_id VARCHAR;",
+            # Login por e-mail/senha + aprovação de usuários (usuários já existentes ficam ativos)
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR;",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR DEFAULT 'editor';",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS status VARCHAR DEFAULT 'active';",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP;",
+            "ALTER TABLE users ALTER COLUMN google_sub DROP NOT NULL;",
+            "UPDATE users SET role = 'admin', status = 'active' WHERE google_sub = 'dev-user-001';",
         ]
         for stmt in alter_statements:
             try:

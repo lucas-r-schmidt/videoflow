@@ -48,7 +48,7 @@ async def publish_buffer_gateway(
         "X-API-Key": settings.BUFFER_GATEWAY_API_KEY,
     }
 
-    profile_name = getattr(settings, "BUFFER_GATEWAY_PROFILE", "clipe-que-vale")
+    profile_name = getattr(job, "buffer_profile", None) or getattr(settings, "BUFFER_GATEWAY_PROFILE", "clipe-que-vale")
     publish_mode = getattr(job, "publish_mode", None) or getattr(settings, "BUFFER_GATEWAY_MODE", "shareNow")
     due_at = getattr(job, "due_at", None)
     if publish_mode in ("scheduled", "customScheduled") or due_at:
@@ -58,14 +58,22 @@ async def publish_buffer_gateway(
     else:
         mode_val = "shareNow"
 
+    target_services = getattr(settings, "BUFFER_GATEWAY_DEFAULT_SERVICES", "tiktok,instagram,youtube")
+    job_plats = getattr(job, "platforms", None)
+    if job_plats:
+        valid_services = [s.lower() for s in job_plats if s.lower() in ("tiktok", "instagram", "youtube", "facebook")]
+        if valid_services:
+            target_services = ",".join(valid_services)
+
     data = {
         "text": caption,
         "title": video_title,
         "project_id": profile_name,
         "profile": profile_name,
-        "services": getattr(settings, "BUFFER_GATEWAY_DEFAULT_SERVICES", "tiktok,instagram,youtube"),
+        "services": target_services,
         "mode": mode_val,
         "ai_disclosure": "true",
+        "compress": "true",
     }
     if due_at:
         data["due_at"] = str(due_at)

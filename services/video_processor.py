@@ -15,7 +15,17 @@ except ImportError:
 OUT = Path(settings.VIDEO_OUTPUT_DIR)
 OUT.mkdir(parents=True, exist_ok=True)
 
-W, H = 1080, 1920  # 9:16 vertical
+
+def get_render_dimensions() -> tuple[int, int]:
+    """Retorna largura e altura de saída (9:16) conforme configuração."""
+    preset = getattr(settings, "RENDER_PRESET", "fast").lower()
+    if preset in ("hq", "1080p", "high"):
+        return 1080, 1920
+    # Padrão rápido para economia de CPU (ideal para instâncias com 2 núcleos)
+    return 720, 1280
+
+
+W, H = get_render_dimensions()
 
 
 def _probe_duration(video_path: Path) -> float:
@@ -45,6 +55,56 @@ def _probe_dimensions(video_path: Path) -> tuple[int, int]:
         return int(stream["width"]), int(stream["height"])
     except Exception:
         return 1920, 1080
+
+
+_letterbox_cache: dict[str, tuple[int, int, int, int] | None] = {}
+
+
+def detect_letterbox_crop(video_path: Path, start: float = 0.0, duration: float = 60.0) -> tuple[int, int, int, int] | None:
+    """
+    Detecta tarjas pretas horizontais (letterbox) embutidas no vídeo-fonte via cropdetect.
+    Cacheia por arquivo para eliminar execuções redundantes do FFmpeg em clipes subsequentes.
+    """
+    path_key = str(video_path)
+    if path_key in _letterbox_cache:
+        return _letterbox_cache[path_key]
+
+    orig_w, orig_h = _probe_dimensions(video_path)
+    if orig_w <= 0 or orig_h <= 0 or duration <= 0:
+        _letterbox_cache[path_key] = None
+        return None
+    from collections import Counter
+    votes: Counter = Counter()
+    for frac in (0.2, 0.5, 0.8):
+        t = max(0.0, start + duration * frac)
+        cmd = [
+            "ffmpeg", "-hide_banner", "-ss", f"{t:.2f}", "-i", str(video_path),
+            "-t", "2", "-vf", "cropdetect=limit=24:round=2:reset=0", "-an", "-f", "null", "-",
+        ]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except Exception:
+            continue
+        last = None
+        for line in res.stderr.splitlines():
+            if "crop=" in line:
+                last = line.split("crop=")[-1].strip()
+        if last:
+            votes[last] += 1
+    if not votes:
+        _letterbox_cache[path_key] = None
+        return None
+    try:
+        w, h, x, y = (int(v) for v in votes.most_common(1)[0][0].split(":"))
+    except Exception:
+        _letterbox_cache[path_key] = None
+        return None
+    if w < orig_w * 0.98 or h > orig_h * 0.96 or h < orig_h * 0.4:
+        _letterbox_cache[path_key] = None
+        return None
+    res = (orig_w, (h // 2) * 2, 0, (y // 2) * 2)
+    _letterbox_cache[path_key] = res
+    return res
 
 
 def _probe_has_audio(video_path: Path) -> bool:
@@ -230,63 +290,94 @@ def plan_jump_cut_intervals(
     min_silence: float = 0.55,
     lead_in: float = 0.12,
     lead_out: float = 0.18,
+    target_active_duration: float | None = None,
+    max_scan_window: float = 120.0,
 ) -> list[tuple[float, float]]:
     """
     Identifica sub-intervalos ativos de fala dentro de [start, end].
     Elimina pausas de silêncio mortas (> min_silence) mantendo margem natural de fala.
+    Se target_active_duration for especificado e a fala útil ficar abaixo do alvo (ex: < 68s),
+    avança dinamicamente no vídeo para incorporar mais fala da mesma cena até completar a duração desejada.
     """
     if not segments:
         return [(start, end)]
 
-    clip_segs = [s for s in segments if float(s.get("end", 0)) > start and float(s.get("start", 0)) < end]
-    if not clip_segs:
+    desired_active = float(target_active_duration) if target_active_duration else (end - start)
+    is_monetization = desired_active >= 60.0
+
+    curr_start = start
+    curr_end = end
+
+    def _extract_speech_intervals(s_win: float, e_win: float) -> list[tuple[float, float]]:
+        clip_segs = [s for s in segments if float(s.get("end", 0)) > s_win and float(s.get("start", 0)) < e_win]
+        if not clip_segs:
+            return []
+        ranges = []
+        for s in clip_segs:
+            s_st = max(s_win, float(s.get("start", s_win)))
+            s_en = min(e_win, float(s.get("end", e_win)))
+            if s_en > s_st:
+                ranges.append((s_st, s_en))
+        if not ranges:
+            return []
+        merged_ranges = []
+        c_s, c_e = ranges[0]
+        for n_s, n_e in ranges[1:]:
+            if n_s - c_e <= min_silence:
+                c_e = max(c_e, n_e)
+            else:
+                merged_ranges.append((c_s, c_e))
+                c_s, c_e = n_s, n_e
+        merged_ranges.append((c_s, c_e))
+
+        exp = []
+        for m_s, m_e in merged_ranges:
+            ext_s = max(s_win, m_s - lead_in)
+            ext_e = min(e_win, m_e + lead_out)
+            if exp and ext_s <= exp[-1][1]:
+                p_s, _ = exp.pop()
+                exp.append((p_s, ext_e))
+            else:
+                exp.append((ext_s, ext_e))
+        return exp
+
+    intervals = _extract_speech_intervals(curr_start, curr_end)
+    active_dur = sum(e - s for s, e in intervals)
+
+    # Compensação Dinâmica: avança na cena puxando mais fala para compensar os silêncios cortados
+    if is_monetization and active_dur < desired_active:
+        future_segs = [s for s in segments if float(s.get("start", 0)) >= curr_end]
+        for seg in future_segs:
+            seg_en = float(seg.get("end", 0))
+            if seg_en - start > max_scan_window:
+                break
+            curr_end = max(curr_end, seg_en + 0.5)
+            intervals = _extract_speech_intervals(curr_start, curr_end)
+            active_dur = sum(e - s for s, e in intervals)
+            if active_dur >= desired_active:
+                break
+
+    if not intervals:
         return [(start, end)]
-
-    # Constrói faixas de fala ativas limitadas a [start, end]
-    speech_ranges = []
-    for s in clip_segs:
-        s_st = max(start, float(s.get("start", start)))
-        s_en = min(end, float(s.get("end", end)))
-        if s_en > s_st:
-            speech_ranges.append((s_st, s_en))
-
-    if not speech_ranges:
-        return [(start, end)]
-
-    # Une blocos de fala cuja pausa entre eles é menor ou igual a min_silence
-    merged = []
-    cur_s, cur_e = speech_ranges[0]
-    for nxt_s, nxt_e in speech_ranges[1:]:
-        if nxt_s - cur_e <= min_silence:
-            cur_e = max(cur_e, nxt_e)
-        else:
-            merged.append((cur_s, cur_e))
-            cur_s, cur_e = nxt_s, nxt_e
-    merged.append((cur_s, cur_e))
-
-    # Aplica margens de respiro natural (lead_in e lead_out)
-    expanded = []
-    for m_s, m_e in merged:
-        ext_s = max(start, m_s - lead_in)
-        ext_e = min(end, m_e + lead_out)
-        if expanded and ext_s <= expanded[-1][1]:
-            prev_s, _ = expanded.pop()
-            expanded.append((prev_s, ext_e))
-        else:
-            expanded.append((ext_s, ext_e))
 
     # Se a diferença para as bordas for mínima (< 0.35s), mantém as bordas
-    if expanded and (expanded[0][0] - start) < 0.35:
-        expanded[0] = (start, expanded[0][1])
-    if expanded and (end - expanded[-1][1]) < 0.35:
-        expanded[-1] = (expanded[-1][0], end)
+    if intervals and (intervals[0][0] - curr_start) < 0.35:
+        intervals[0] = (curr_start, intervals[0][1])
+    if intervals and (curr_end - intervals[-1][1]) < 0.35:
+        intervals[-1] = (intervals[-1][0], curr_end)
 
-    total_kept = sum(e - s for s, e in expanded)
-    # Se economizar menos de 0.6s no total, não justifica cortes extras
-    if (end - start) - total_kept < 0.6:
+    total_kept = sum(e - s for s, e in intervals)
+
+    # Trava de segurança TikTok / Monetização:
+    # Se o corte original pretendia ser monetizável (>= 60s) e a soma dos intervalos cortados
+    # ficou abaixo de 64.0s, descarta os jump cuts para garantir > 61s no MP4 final pós-speed boost.
+    if is_monetization and (total_kept < 64.0 or (desired_active >= 64.0 and total_kept < 64.0)):
         return [(start, end)]
 
-    return expanded
+    if (curr_end - curr_start) - total_kept < 0.6:
+        return [(curr_start, curr_end)]
+
+    return intervals
 
 
 def _remap_time_for_jump_cuts(t: float, intervals: list[tuple[float, float]]) -> float:
@@ -334,17 +425,26 @@ def cut_and_convert_to_vertical(
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     raw_duration = end - start
-    duration = min(raw_duration, 59.0) if 59.5 <= raw_duration <= 61.5 else raw_duration
+    duration = raw_duration
+
+    W, H = get_render_dimensions()
 
     has_audio = _probe_has_audio(video_path)
 
     # 1. Planejamento de intervalos com jump-cuts se solicitado
     intervals = [(start, end)]
     if jump_cut and segments and has_audio:
-        intervals = plan_jump_cut_intervals(start, end, segments)
+        intervals = plan_jump_cut_intervals(start, end, segments, target_active_duration=duration)
+        # Garantia monetizável: se o clipe de entrada tinha >= 64s, o resultado com jump-cuts
+        # NUNCA pode ter menos de 64s. Se tiver, recua para o clipe contínuo sem cortes de silêncio.
+        if duration >= 64.0 and sum(e - s for s, e in intervals) < 64.0:
+            intervals = [(start, end)]
 
     is_jump_cut = len(intervals) > 1 or (len(intervals) == 1 and (abs(intervals[0][0] - start) > 0.05 or abs(intervals[0][1] - end) > 0.05))
     final_target_duration = sum(e - s for s, e in intervals) if is_jump_cut else duration
+
+    # O alcance máximo no vídeo original pode se estender além de 'end' devido à compensação dinâmica
+    clip_max_end = max(end, max((e for _, e in intervals), default=end))
 
     # 2. Prepara arquivo de legendas/gancho/headline/watermark se necessário
     sub_filter = None
@@ -367,7 +467,7 @@ def cut_and_convert_to_vertical(
         adjusted = []
         if has_sub and segments:
             for s in segments:
-                if s["end"] > start and s["start"] < end:
+                if s["end"] > start and s["start"] < clip_max_end:
                     if is_jump_cut:
                         c_start = _remap_time_for_jump_cuts(float(s["start"]), intervals)
                         c_end = _remap_time_for_jump_cuts(float(s["end"]), intervals)
@@ -382,7 +482,7 @@ def cut_and_convert_to_vertical(
                             for w in s["words"]:
                                 w_raw_end = float(w.get("end", s["end"]))
                                 w_raw_start = float(w.get("start", s["start"]))
-                                if w_raw_end > start and w_raw_start < end:
+                                if w_raw_end > start and w_raw_start < clip_max_end:
                                     if is_jump_cut:
                                         w_st = _remap_time_for_jump_cuts(w_raw_start, intervals)
                                         w_en = _remap_time_for_jump_cuts(w_raw_end, intervals)
@@ -391,7 +491,10 @@ def cut_and_convert_to_vertical(
                                         w_en = max(0.0, w_raw_end - start)
                                     if w_en > w_st:
                                         mapped_words.append({**w, "start": w_st, "end": w_en})
-                            item["words"] = mapped_words
+                            if mapped_words:
+                                item["words"] = mapped_words
+                            else:
+                                item.pop("words", None)
                         adjusted.append(item)
 
         clean_hook = hook_text.strip() if has_hook else None
@@ -420,7 +523,20 @@ def cut_and_convert_to_vertical(
     a_cut_label = None
 
     if is_jump_cut:
-        rel_intervals = [(max(0.0, s - start), min(duration, e - start)) for s, e in intervals]
+        # relative intervals devem cobrir todo o escopo de intervals (sem capar em duration original)
+        rel_intervals = []
+        for s, e in intervals:
+            s_rel = max(0.0, s - start)
+            e_rel = e - start
+            if e_rel > s_rel + 0.05:
+                rel_intervals.append((s_rel, e_rel))
+
+        if not rel_intervals:
+            is_jump_cut = False
+            intervals = [(start, end)]
+            final_target_duration = duration
+
+    if is_jump_cut:
         trim_lines = []
         if has_audio:
             for idx, (s_rel, e_rel) in enumerate(rel_intervals):
@@ -440,8 +556,8 @@ def cut_and_convert_to_vertical(
 
     if aspect_mode == "blur":
         bg_filter = (
-            f"{v_src}scale=270:480:force_original_aspect_ratio=increase,"
-            f"crop=270:480,boxblur=10:2,scale={W}:{H}[bg];"
+            f"{v_src}scale=270:480:flags=fast_bilinear:force_original_aspect_ratio=increase,"
+            f"crop=270:480,boxblur=10:2,scale={W}:{H}:flags=fast_bilinear[bg];"
         )
         main_filter = (
             f"{v_src}scale={W}:{H}:force_original_aspect_ratio=decrease,setsar=1[main];"
@@ -450,12 +566,13 @@ def cut_and_convert_to_vertical(
     elif aspect_mode == "split":
         # Modo Podcast / Duas Câmeras Empilhadas (Host em cima, Convidado embaixo)
         orig_w, orig_h = _probe_dimensions(video_path)
+        split_h = H // 2
 
         crop_h = orig_h
-        crop_w = int(orig_h * (W / 960))
+        crop_w = int(orig_h * (W / split_h))
         if crop_w > orig_w:
             crop_w = orig_w
-            crop_h = int(crop_w * (960 / W))
+            crop_h = int(crop_w * (split_h / W))
 
         # Garante dimensões pares para compatibilidade estrita do codec x264
         crop_w = (crop_w // 2) * 2
@@ -476,14 +593,21 @@ def cut_and_convert_to_vertical(
 
         split_filter = (
             f"{v_src}split=2[v_top_in][v_bot_in];"
-            f"[v_top_in]crop={crop_w}:{crop_h}:{crop_x1}:{crop_y},scale={W}:960,setsar=1[top];"
-            f"[v_bot_in]crop={crop_w}:{crop_h}:{crop_x2}:{crop_y},scale={W}:960,setsar=1[bottom];"
-            f"[top][bottom]vstack=inputs=2,drawbox=x=0:y=958:w={W}:h=4:color=black@0.9:t=fill[v_base];"
+            f"[v_top_in]crop={crop_w}:{crop_h}:{crop_x1}:{crop_y},scale={W}:{split_h},setsar=1[top];"
+            f"[v_bot_in]crop={crop_w}:{crop_h}:{crop_x2}:{crop_y},scale={W}:{split_h},setsar=1[bottom];"
+            f"[top][bottom]vstack=inputs=2,drawbox=x=0:y={split_h - 2}:w={W}:h=4:color=black@0.9:t=fill[v_base];"
         )
         vf_base = f"{pre_filter}{split_filter}"
     else:
         # Preenchimento total 100% com reframe inteligente de rosto (se disponível)
         orig_w, orig_h = _probe_dimensions(video_path)
+
+        # Remove tarja preta embutida (letterbox) antes do reframe
+        lb_crop = detect_letterbox_crop(video_path, start, duration)
+        if lb_crop:
+            lb_w, lb_h, lb_x, lb_y = lb_crop
+            v_src = f"{v_src}crop={lb_w}:{lb_h}:{lb_x}:{lb_y},"
+            orig_w, orig_h = lb_w, lb_h
 
         # Se o vídeo de entrada JÁ É vertical 9:16 (ex: 2160x3840 ou 1080x1920), faz downscale direto
         is_already_vertical = orig_h > orig_w and abs((orig_w / orig_h) - (W / H)) < 0.05
@@ -508,9 +632,14 @@ def cut_and_convert_to_vertical(
                 )
         vf_base = f"{pre_filter}{scale_crop}[v_base];"
 
-    # Aplica espelhamento horizontal (hflip) ANTES das legendas para que o texto não fique invertido
+    # Aplica pipeline anti-fingerprint visual avançado (hflip + zoom dinâmico pulsante + vinheta + equalização) ANTES das legendas
     if horizontal_flip:
-        flip_line = "[v_base]hflip[v_flipped];"
+        flip_line = (
+            f"[v_base]hflip,"
+            f"zoompan=z='if(lte(mod(time,8),4),1.05,1.16)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps=30,"
+            f"vignette=PI/4,"
+            f"eq=contrast=1.04:brightness=0.01:saturation=1.07[v_flipped];"
+        )
         v_target = "[v_flipped]"
     else:
         flip_line = ""
@@ -552,7 +681,7 @@ def cut_and_convert_to_vertical(
             filter_chains.append(f"[maina][bgma]amix=inputs=2:duration=first:dropout_transition=2[outa]")
             a_out_label = "[outa]"
         else:
-            filter_chains.append(f"[maina]null[outa]")
+            filter_chains.append(f"[maina]anull[outa]")
             a_out_label = "[outa]"
     elif bgm_path and bgm_path.exists():
         bgm_vol = max(0.01, min(0.35, float(bgm_volume)))
@@ -563,10 +692,12 @@ def cut_and_convert_to_vertical(
 
     # 5. Execução do FFmpeg
     output_duration = final_target_duration / speed_factor
+    enc_preset = getattr(settings, "FFMPEG_PRESET", "veryfast")
+    enc_threads = str(getattr(settings, "FFMPEG_THREADS", 2))
 
     cmd = [
         "ffmpeg", "-y",
-        "-threads", "0",
+        "-threads", enc_threads,
         "-ss", str(start),
         "-i", str(video_path),
     ]
@@ -575,7 +706,6 @@ def cut_and_convert_to_vertical(
         cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
 
     cmd.extend([
-        "-t", f"{output_duration:.3f}",
         "-filter_complex", final_filter_complex,
         "-map", "[outv]",
     ])
@@ -586,10 +716,12 @@ def cut_and_convert_to_vertical(
         cmd.append("-an")
 
     cmd.extend([
+        "-t", f"{output_duration:.3f}",
         "-c:v", "libx264",
-        "-preset", "ultrafast",
-        "-tune", "fastdecode",
-        "-crf", "23",
+        "-preset", enc_preset,
+        "-crf", "22",
+        "-maxrate", "7.5M",
+        "-bufsize", "15M",
         "-movflags", "+faststart",
         str(out),
     ])
@@ -771,9 +903,12 @@ def split_into_parts(
     horizontal_flip: bool = False,
     watermark_text: str | None = None,
     max_parts: int | None = None,
+    jump_cut: bool = True,
 ) -> list[Path]:
     """Divide o vídeo em partes com corte inteligente nas falas e converte cada uma para 9:16."""
     total = _probe_duration(video_path)
+    # Pré-detecta letterbox do vídeo uma única vez para reaproveitar em todas as partes
+    detect_letterbox_crop(video_path, 0.0, min(total, 60.0))
     intervals = plan_part_intervals(total, part_duration, segments, max_parts, video_path=video_path)
     outputs = []
 
@@ -805,6 +940,7 @@ def split_into_parts(
             aspect_mode=aspect_mode,
             hook_text=part_hook,
             headline_text=part_headline,
+            jump_cut=jump_cut,
             enable_bgm=enable_bgm,
             bgm_volume=bgm_volume,
             speed_boost=speed_boost,

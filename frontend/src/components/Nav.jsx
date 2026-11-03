@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Sparkles, Settings, LogOut } from 'lucide-react'
+import { Sparkles, Settings, LogOut, Users } from 'lucide-react'
 import { useAuth } from '../App'
 
 export default function Nav() {
@@ -30,6 +30,12 @@ export default function Nav() {
       </div>
 
       <div className="nav-right">
+        {user?.role === 'admin' && (
+          <Link to="/users" className={`nav-link ${pathname === '/users' ? 'active' : ''}`}>
+            <Users size={15} />
+            Usuarios
+          </Link>
+        )}
         <span style={{ fontSize: '.8rem', fontWeight: 600, color: 'var(--text-muted)' }}>
           {user?.name?.split(' ')[0] || 'Admin'}
         </span>

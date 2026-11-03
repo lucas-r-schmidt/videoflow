@@ -53,4 +53,20 @@ async def get_current_user(
     user    = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuário não encontrado")
+    ensure_active(user)
+    return user
+
+
+def ensure_active(user: User) -> None:
+    """Bloqueia usuários que ainda não foram aprovados pelo administrador (ou foram bloqueados)."""
+    st = getattr(user, "status", "active") or "active"
+    if st == "pending":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Cadastro aguardando aprovação do administrador.")
+    if st != "active":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Conta bloqueada. Fale com o administrador.")
+
+
+async def require_admin(user: User = Depends(get_current_user)) -> User:
+    if (user.role or "") != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Acesso restrito ao administrador.")
     return user

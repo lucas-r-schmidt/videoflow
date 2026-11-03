@@ -10,7 +10,7 @@ from config import settings
 # ── Diretrizes e Sanitização de Linguagem PT-BR ───────────────
 
 PT_BR_LANGUAGE_RULES = (
-    "DIRETRIZES OBRIGATÓRIAS DE LÍNGUA PORTUGUESA (PT-BR):\n"
+    "DIRETRIZES OBRIGATÓRIAS DE LÍNGUA PORTUGUESA (PT-BR) E PERSPECTIVA DE CONTEÚDO:\n"
     "1. Gramática e ortografia impecáveis segundo o Novo Acordo Ortográfico.\n"
     "2. Conjugação e significados corretos:\n"
     "   - Verbo PROVAR (experimentar sabor/comida): use 'provou'/'provar' (NUNCA confunda com 'prover'/'proveu').\n"
@@ -20,7 +20,13 @@ PT_BR_LANGUAGE_RULES = (
     "3. Regras de acentuação estritas:\n"
     "   - NUNCA invente acentos em palavras paroxítonas terminadas em A, E, O (ex.: 'paçoca', NUNCA 'paçocá'; 'ideia', 'apoio', 'autoestima', 'item', 'gratuito').\n"
     "   - NUNCA invente pontuação estrangeira ou invertida (¿, ¡).\n"
-    "4. Estilo natural para criadores de conteúdo do Brasil: dinâmico, direto, sem clichês robóticos."
+    "4. Estilo natural para criadores de conteúdo do Brasil: dinâmico, direto, sem clichês robóticos.\n"
+    "5. PERSPECTIVA DE TERCEIRA PESSOA / CURADORIA (REGRA CRÍTICA E ABSOLUTA):\n"
+    "   - Este perfil é um canal de CORTES E CURADORIA que compartilha fatos e vídeos de terceiros.\n"
+    "   - O canal/criador NUNCA é quem viveu, gravou ou participou da cena.\n"
+    "   - PROIBIDO TERMINANTEMENTE escrever em 1ª pessoa do singular ('vi', 'presenciei', 'gravei', 'ajudei', 'parei', 'estava passando', 'meu carro').\n"
+    "   - SEMPRE escreva em 3ª PESSOA narrando o que acontece com os personagens do vídeo: 'O motorista presenciou...', 'Ele viu a moça e parou...', 'Veja a atitude desse rapaz...', 'Um desconhecido decidiu ajudar...', 'Essa pessoa não pensou duas vezes...'.\n"
+    "   - Mesmo que a pessoa no áudio fale em 1ª pessoa ('eu vi', 'eu fiz'), transponha OBRIGATORIAMENTE para 3ª pessoa ('ele viu', 'ele ajudou')."
 )
 
 
@@ -117,10 +123,10 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "- Encontre a cena em que a pessoa humilde é surpreendida, a entrega do gesto de caridade, ou ensinamentos comoventes.\n"
                 "- Momentos de comoção, lágrimas e superação recebem score 9 a 10."
             ),
-            "hook_directive": "Frase tocante, reflexiva ou de choque empático em CAIXA ALTA (ex: 'ISSO ME EMOCIONOU 🥺', 'VEJA O QUE ELE FEZ ❤️', 'NÃO SEGUREI O CHORO 😭', 'ELE NÃO ESPERAVA ISSO 🙏').",
-            "title_directive": "Título comovente e humanizado sobre a história de ajuda ou lição de vida (máx 60 caracteres).",
-            "caption_directive": "Legenda comovente contando o contexto do gesto, mensagem de fé/solidariedade, convite para seguir e hashtags (#ajuda #fazerobem #solidariedade #reflexao #emocionante).",
-            "default_hook": "ISSO ME EMOCIONOU 🥺",
+            "hook_directive": "Frase tocante em CAIXA ALTA (3 a 5 palavras) resumindo a ação ou comoção real da cena (ex: 'O RESGATE DA VÍTIMA 🙏', 'A ATITUDE QUE EMOCIONOU ❤️', 'ELE AJUDOU SEM HESITAR!'). NUNCA use clichês vazios nem 1ª pessoa.",
+            "title_directive": "Título comovente e humanizado sobre a história de ajuda ou lição de vida em 3ª pessoa (máx 60 caracteres).",
+            "caption_directive": "Legenda comovente em 3ª pessoa narrando o que a pessoa no vídeo fez ('Ele presenciou a situação e decidiu intervir...'), mensagem de fé/solidariedade, convite para seguir e hashtags (#ajuda #fazerobem #solidariedade #reflexao #emocionante). PROIBIDO falar em 1ª pessoa ('eu vi', 'ajudei', 'gravei').",
+            "default_hook": "O GESTO QUE EMOCIONOU A TODOS 🙏",
             "default_title": "Um Gesto que Toca a Alma #Shorts",
             "default_caption": (
                 "Um gesto simples que transformou o dia de quem mais precisava. ❤️🙏\n\n"
@@ -137,10 +143,10 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "- OBRIGATÓRIO: O veículo deve estar parado, estacionado ou em atendimento seguro pelo socorrista.\n"
                 "- PROIBIDO qualquer cena de direção arriscada em movimento, velocidade ou manobra perigosa (risco de diretrizes da comunidade)."
             ),
-            "hook_directive": "Frase de alerta educativo ou curiosidade técnica em CAIXA ALTA (ex: 'OLHA O PERIGO DISSO! ⚠️', 'NUNCA FAÇA ISSO NA ESTRADA 🛑', 'VEJA O QUE ACONTECEU! 🚗', 'DICA QUE SALVA VIDAS 👀').",
-            "title_directive": "Título educativo ou de curiosidade automotiva segura (máx 60 caracteres).",
-            "caption_directive": "Legenda com contexto educativo, alerta de trânsito, finalidade instrutiva e hashtags (#segurancaviaria #mecanica #carros #dicasautomotivas #shorts).",
-            "default_hook": "ATENÇÃO A ESSE DETALHE! ⚠️",
+            "hook_directive": "Frase de alerta ou fato real da cena em CAIXA ALTA (3 a 5 palavras) descrevendo o ocorrido (ex: 'O RISCO NA RODOVIA! ⚠️', 'O ERRO NO ATENDIMENTO 🚗', 'A REAÇÃO DO MOTORISTA 👀'). NUNCA use clichês vazios nem 1ª pessoa.",
+            "title_directive": "Título educativo ou de curiosidade automotiva segura em 3ª pessoa (máx 60 caracteres).",
+            "caption_directive": "Legenda em 3ª pessoa relatando a ocorrência ou ensinamento do motorista/socorrista do vídeo, alerta de segurança viária e hashtags (#segurancaviaria #mecanica #carros #dicasautomotivas #shorts). PROIBIDO usar 1ª pessoa ('eu vi', 'ajudei').",
+            "default_hook": "ATENÇÃO A ESSE DETALHE NA ESTRADA ⚠️",
             "default_title": "Dica Essencial de Estrada #Shorts",
             "default_caption": (
                 "Preste atenção nessa orientação de segurança na estrada! ⚠️🚗\n\n"
@@ -157,10 +163,10 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "- Encontre discordâncias fortes sobre futebol/jogadores/técnicos, declarações contundentes de convidados ou opiniões que dividem o público.\n"
                 "- Frases de efeito, ironia, momentos cômicos marcantes ou verdades duras recebem score 9 a 10."
             ),
-            "hook_directive": "Frase polêmica, provocativa ou com revelação explosiva em CAIXA ALTA (ex: 'FALOU A VERDADE! 🔥', 'CONCORDA COM ELE? 😱', 'ELE NÃO ALIVIOU! 👀', 'ABSURDO O QUE ELE DISSE 💥').",
+            "hook_directive": "Frase de confronto ou tema em CAIXA ALTA (3 a 5 palavras) sintetizando a discussão central (ex: 'A RESPOSTA DO CONVIDADO! 🔥', 'CONCORDA COM ELE? 😱', 'A VERDADE SOBRE O CLUBE 💥'). NUNCA use clichês vazios.",
             "title_directive": "Título curto, magnético e provocativo sobre a polêmica, clube ou convidado (máx 60 caracteres).",
             "caption_directive": "Legenda provocando discussão ('Quem tem razão?', 'Concorda ou discorda?'), breve resumo da opinião e hashtags (#futebol #debate #polemica #cortesdepodcast #futebolbrasileiro).",
-            "default_hook": "FALOU A VERDADE! 🔥",
+            "default_hook": "A OPINIÃO QUE DEU O QUE FALAR! 🔥",
             "default_title": "Debate Quente no Podcast #Shorts",
             "default_caption": (
                 "Essa opinião deu o que falar! Você concorda ou acha exagero? 🔥⚽\n\n"
@@ -177,16 +183,38 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "- Cenas que tocam o coração, inspiram esperança e promovem reflexão espiritual recebem score 9 a 10.\n"
                 "- Evite cenas puramente de transição, deslocamento físico ou silêncios sem carga espiritual relevante."
             ),
-            "hook_directive": "Frase impactante de fé, reflexão ou reverência em CAIXA ALTA (ex: 'OLHA O QUE JESUS DISSE! 🙏', 'ESSA CENA VAI TE EMOCIONAR 😭', 'QUANDO VOCÊ PENSAR EM DESISTIR... ✝️', 'ISSO É O VERDADEIRO AMOR ❤️', 'O PODER DO PERDÃO! ✨').",
+            "hook_directive": "Frase tocante de fé em CAIXA ALTA (3 a 5 palavras) destacando a fala ou momento sagrado (ex: 'O ENSINAMENTO DE JESUS 🙏', 'A CENA QUE TOCA O CORAÇÃO 😭', 'A MENSAGEM DO EVANGELHO ✝️'). NUNCA use clichês vazios.",
             "title_directive": "Título curto, inspirador e comovente sobre fé ou ensinamento bíblico (máx 60 caracteres).",
-            "caption_directive": "Legenda profunda com lição de fé/esperança, versículo ou reflexão bíblica aplicável, chamada para reflexão/comentário ('Comente Amém', 'Envie para quem precisa ouvir') e hashtags (#jesus #thechosen #fe #versiculododia #deus #reflexaobiblica #cristao #shorts).",
-            "default_hook": "ESSA CENA VAI TE TOCAR 🙏",
+            "caption_directive": "Legenda profunda com lição de fé/esperança, versículo ou reflexão bíblica aplicável, chamada para reflexão/comentário ('Comente Amém', 'Envie para quem precisa ouvir'), CRÉDITO OBRIGATÓRIO DA OBRA ('🎬 Cena da série The Chosen — Assista completo no app oficial The Chosen (thechosen.tv)') e hashtags (#jesus #thechosen #fe #versiculododia #deus #reflexaobiblica #cristao #shorts).",
+            "default_hook": "A CENA QUE TOCA O CORAÇÃO 🙏",
             "default_title": "O Poder do Amor de Deus #Shorts",
             "default_caption": (
                 "Quando o mundo parecer pesado demais, lembre-se desta mensagem de esperança e fé. 🙏✝️\n\n"
                 "\"Porque para Deus nada é impossível.\" - Lucas 1:37\n\n"
                 "Deixe um 'Amém' nos comentários e compartilhe essa bênção com quem você ama. ❤️\n\n"
+                "🎬 Cena da série The Chosen — Assista completo no app oficial The Chosen (thechosen.tv)\n\n"
                 "#jesus #thechosen #fe #deus #reflexaobiblica #cristao #amor #shorts"
+            ),
+        }
+    elif "series" in preset or "serie" in preset or "mentalista" in preset or "cinema" in preset or "filme" in preset or "suspense" in preset or "drama" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (SÉRIES / CINEMA / SUSPENSE / O MENTALISTA / SUITS / INVESTIGAÇÃO):\n"
+                "- Prioridade ABSOLUTA para momentos de DEDUÇÃO BRILHANTE, INTERROGATÓRIOS TENSOS, DESMASCARAMENTO DE MENTIRAS, JOGOS MENTAIS, BLEFES OU REVIRAVOLTAS PSICOLÓGICAS.\n"
+                "- Busque trechos onde um personagem inteligente (como Patrick Jane, Harvey Specter, Dr. House) humilha ou expõe alguém arrogante, revela uma verdade oculta através de linguagem corporal ou vira o jogo com um raciocínio genial.\n"
+                "- Diálogos marcantes, ironias refinadas, silêncios dramáticos seguidos de revelação e momentos 'Xeque-Mate' recebem score 9 a 10.\n"
+                "- O corte deve começar imediatamente antes da pergunta-chave ou teste psicológico e terminar com a reação/desfecho conclusivo."
+            ),
+            "hook_directive": "Frase magnética de tensão em CAIXA ALTA (3 a 5 palavras) sintetizando o raciocínio ou confronto (ex: 'ELE DESCOBRIU A VERDADE! 🧠', 'O BLEFE DESMASCARADO! 😱', 'A RESPOSTA PERFEITA! 🔥'). NUNCA use clichês vazios.",
+            "title_directive": "Título curto, instigante e com tom de mistério/astúcia (máx 60 caracteres).",
+            "caption_directive": "Legenda instigando a inteligência da cena ('Você teria percebido esse detalhe?', 'Patrick Jane não perdoa mentirosos'), chamada para seguir o canal, crédito da obra e hashtags (#omentalista #thementalist #series #cenasdeseries #cortesdeseries #inteligencia #cinema #shorts).",
+            "default_hook": "ELE DESCOBRIU A VERDADE! 🧠",
+            "default_title": "A Arte da Dedução Genial #Shorts",
+            "default_caption": (
+                "Preste atenção nos mínimos detalhes dessa dedução... Você teria desvendado esse blefe? 🧠👀\n\n"
+                "Qual é a sua cena favorita desse personagem? Deixe nos comentários! 👇🎬\n\n"
+                "Siga para mais cortes de filmes e séries épicas!\n\n"
+                "#omentalista #thementalist #series #cenasdeseries #cortesdeseries #cinema #shorts"
             ),
         }
     else:
@@ -195,10 +223,10 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "DIRETRIZES DE NICHO (GERAL / VIRAL / ENTRETENIMENTO):\n"
                 "- Prioridade para o momento mais surpreendente, clímax de história, ensinamento valioso ou curiosidade de alta retenção."
             ),
-            "hook_directive": "Frase curta provocando curiosidade irresistível ou quebra de padrão em CAIXA ALTA (ex: 'NUNCA FAÇA ISSO!', 'O SEGREDO REVELADO 👀', 'ISSO MUDA TUDO!').",
-            "title_directive": "Título chamativo curto para Shorts (máx 60 caracteres) sobre o conteúdo ou história real do clipe.",
-            "caption_directive": "Legenda completa com gancho, 2 frases de valor, CTA provocando comentários e 5 hashtags.",
-            "default_hook": "PRESTE ATENÇÃO NISSO! 👀",
+            "hook_directive": "Frase magnética e contextual em CAIXA ALTA (3 a 5 palavras) sintetizando o fato ou assunto real discutido (ex: 'A REVELAÇÃO DO EPISÓDIO 👀', 'A DECISÃO QUE MUDOU TUDO', 'O FATO QUE NINGUÉM CONTA'). PROIBIDO usar clichês vazios como 'NUNCA FAÇA ISSO', 'ISSO MUDA TUDO' ou 'PRESTE ATENÇÃO'.",
+            "title_directive": "Título chamativo curto para Shorts (máx 60 caracteres) sobre o conteúdo ou história real do clipe em 3ª pessoa.",
+            "caption_directive": "Legenda completa em 3ª pessoa com gancho, resumo do acontecimento (NUNCA fingir ser o autor em 1ª pessoa), 2 frases de valor, CTA provocando comentários e 5 hashtags.",
+            "default_hook": "A REVELAÇÃO DO EPISÓDIO 👀",
             "default_title": "Clipe que Vale a Pena #Shorts",
             "default_caption": (
                 "Preste atenção nisso até o final... 👀\n\n"
@@ -284,6 +312,7 @@ def transcribe_groq(video_path: str) -> list[dict]:
         }]
 
     out = []
+    assigned_word_indices = set()
     for s in segments:
         seg_item = {
             "start": float(s["start"]),
@@ -293,11 +322,15 @@ def transcribe_groq(video_path: str) -> list[dict]:
         if "words" in s and s["words"]:
             seg_item["words"] = s["words"]
         elif words:
-            seg_words = [
-                w for w in words
-                if float(w.get("start", 0)) >= seg_item["start"] - 0.05
-                and float(w.get("end", 0)) <= seg_item["end"] + 0.05
-            ]
+            # Associa pelo ponto médio da palavra garantindo que cada palavra pertença a apenas um segmento
+            seg_words = []
+            for idx, w in enumerate(words):
+                if idx in assigned_word_indices:
+                    continue
+                w_mid = (float(w.get("start", 0)) + float(w.get("end", 0))) / 2.0
+                if seg_item["start"] - 0.20 <= w_mid <= seg_item["end"] + 0.20:
+                    seg_words.append(w)
+                    assigned_word_indices.add(idx)
             if seg_words:
                 seg_item["words"] = seg_words
         out.append(seg_item)
@@ -637,6 +670,14 @@ def _call_groq_json(system_prompt: str, user_prompt: str, temperature: float = 0
         raise ValueError("GROQ_API_KEY não configurada.")
     model_name = getattr(settings, "GROQ_MODEL", "openai/gpt-oss-120b")
     fallback_model = getattr(settings, "GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
+
+    # Groq API exige explicitamente a palavra 'json' em 'messages' ao usar response_format json_object
+    sys_content = system_prompt
+    if "json" not in sys_content.lower() and "json" not in user_prompt.lower():
+        sys_content = f"{sys_content}\nOutput format: valid json object."
+    elif "json" not in sys_content.lower():
+        sys_content = f"{sys_content}\nFormat: json."
+
     try:
         r = httpx.post(
             "https://api.groq.com/openai/v1/chat/completions",
@@ -644,7 +685,7 @@ def _call_groq_json(system_prompt: str, user_prompt: str, temperature: float = 0
             json={
                 "model": model_name,
                 "messages": [
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": sys_content},
                     {"role": "user", "content": user_prompt},
                 ],
                 "temperature": temperature,
@@ -661,7 +702,7 @@ def _call_groq_json(system_prompt: str, user_prompt: str, temperature: float = 0
             json={
                 "model": fallback_model,
                 "messages": [
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": sys_content},
                     {"role": "user", "content": user_prompt},
                 ],
                 "temperature": temperature,
@@ -811,8 +852,12 @@ def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60, max
             with open(audio_file, "rb") as f:
                 audio_b64 = base64.b64encode(f.read()).decode("utf-8")
 
-        target_dur = int(max_duration or 60)
-        min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
+        target_dur = int(max_duration or 75)
+        if target_dur >= 65:
+            min_dur = 68
+            target_dur = min(88, max(75, target_dur))
+        else:
+            min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
 
         if max_clips == 0:
             qty_instruction = (
@@ -1033,8 +1078,16 @@ def _rank_window(
         s = float(item.get("start", 0.0))
         e = float(item.get("end", s + float(target_dur)))
 
-        # Garante que o corte tenha pelo menos 75% da duração desejada
-        if (e - s) < (target_dur * 0.75):
+        # Garante duração completa monetizável (se target_dur >= 65, exige entre 68s e 88s)
+        actual_dur = e - s
+        if target_dur >= 65:
+            if actual_dur < 68.0:
+                mid = (s + e) / 2.0
+                s = max(0.0, mid - 36.0)
+                e = s + 72.0
+            elif actual_dur > 88.0:
+                e = s + 88.0
+        elif actual_dur < (target_dur * 0.75):
             mid = (s + e) / 2.0
             s = max(0.0, mid - (target_dur / 2.0))
             e = s + target_dur
@@ -1087,8 +1140,13 @@ def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: in
     import structlog
     log = structlog.get_logger()
 
-    target_dur = int(max_duration or 60)
-    min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
+    target_dur = int(max_duration or 75)
+    # Para monetização (TikTok + Reels), a duração DEVE ser entre 68s e 88s
+    if target_dur >= 65:
+        min_dur = 68
+        target_dur = min(88, max(75, target_dur))
+    else:
+        min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
     total_video_dur = float(segments[-1]["end"]) if segments else 0.0
     niche_info = _get_niche_instructions(niche_preset)
 
@@ -1096,9 +1154,15 @@ def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: in
     windows = _split_segments_into_windows(segments, window_duration=600.0, overlap=60.0)
     log.info("ai_ranking.chunking_plan", total_windows=len(windows), total_duration=round(total_video_dur, 1))
 
-    qty_per_window = "Encontre de 1 a 2 momentos de maior CLÍMAX" if len(windows) > 1 else (
-        f"Encontre os {max(max_clips, 2)} melhores momentos contínuos" if max_clips > 0 else "Encontre TODOS os momentos contínuos de CLÍMAX"
-    )
+    num_wins = len(windows)
+    if max_clips > 0:
+        # Distribui proporcionalmente entre as janelas com margem de 30% para sobreposições/anúncios
+        needed_total = int(max_clips * 1.3) + 1
+        per_window = max(2, (needed_total + num_wins - 1) // num_wins)
+        qty_per_window = f"Encontre os {per_window} melhores momentos contínuos de maior CLÍMAX e retenção"
+    else:
+        per_window = 5
+        qty_per_window = f"Encontre os {per_window} momentos de maior CLÍMAX contínuos com potencial viral"
 
     all_candidates = []
     successful_windows = 0
@@ -1142,19 +1206,22 @@ def rank_segments_ollama(segments: list[dict], max_duration: int = 60) -> list[d
 
 # ── 3. Fallback: energia de áudio com librosa (sem LLM) ───────
 
-def find_highlights_by_energy(video_path: str, clip_duration: int = 60) -> list[dict]:
+def find_highlights_by_energy(video_path: str, clip_duration: int = 60, max_clips: int = 1) -> list[dict]:
     """
-    Detecta picos de energia de áudio e extrai corte de clip_duration segundos.
+    Detecta picos de energia de áudio e extrai cortes de clip_duration segundos.
     Não requer Whisper nem LLM — fallback seguro garantindo duração completa.
     """
     import librosa
     import numpy as np
 
     clip_dur = float(clip_duration or 60)
-    y, sr = librosa.load(video_path, mono=True, duration=720)
+    if clip_dur >= 65:
+        clip_dur = min(88.0, max(72.0, clip_dur))
+
+    y, sr = librosa.load(video_path, mono=True, duration=1800)
     total_dur = len(y) / sr
 
-    # Janelas de 5 segundos para achar o pico
+    # Janelas de 5 segundos para achar os picos
     window = sr * 5
     if len(y) < window:
         return [{"start": 0.0, "end": total_dur, "score": 10.0}]
@@ -1164,16 +1231,31 @@ def find_highlights_by_energy(video_path: str, clip_duration: int = 60) -> list[
         for i in range(0, len(y) - window, window)
     ])
 
-    best_win = int(np.argmax(energy))
-    peak_time = best_win * 5.0
+    sorted_indices = np.argsort(energy)[::-1]
+    results = []
 
-    # Centraliza o corte de clip_dur segundos no pico
-    start = max(0.0, peak_time - (clip_dur / 2.0))
-    end = min(total_dur, start + clip_dur)
-    if end - start < clip_dur and start > 0:
-        start = max(0.0, end - clip_dur)
+    for idx in sorted_indices:
+        peak_time = idx * 5.0
+        start = max(0.0, peak_time - (clip_dur / 2.0))
+        end = min(total_dur, start + clip_dur)
+        if end - start < clip_dur and start > 0:
+            start = max(0.0, end - clip_dur)
 
-    return [{"start": round(start, 1), "end": round(end, 1), "score": 10.0}]
+        # Evita sobreposição com clipes já selecionados
+        overlap = False
+        for r in results:
+            if not (end <= r["start"] or start >= r["end"]):
+                overlap = True
+                break
+        if not overlap:
+            results.append({"start": round(start, 1), "end": round(end, 1), "score": 8.0})
+            if len(results) >= max(1, max_clips):
+                break
+
+    if not results:
+        results = [{"start": 0.0, "end": min(total_dur, clip_dur), "score": 10.0}]
+
+    return results
 
 
 def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> dict:
@@ -1195,6 +1277,13 @@ def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> 
         "Você é um Copywriter Especialista em Vídeos Curtos Virais e Retenção (TikTok, Reels, Shorts).\n"
         "Sua missão é criar um gancho visual de retenção (hook), título e legenda magnética em português do Brasil (PT-BR).\n\n"
         f"{PT_BR_LANGUAGE_RULES}\n\n"
+        "PERSPECTIVA MANDATÓRIA:\n"
+        "- Você é um canal de cortes/curadoria compartilhando vídeos de outras pessoas.\n"
+        "- PROIBIDO escrever em 1ª pessoa ('vi a moça', 'ajudei', 'parei', 'gravei').\n"
+        "- OBRIGATÓRIO escrever em 3ª pessoa ('O motorista presenciou...', 'Ele ajudou...', 'Veja a atitude desse homem...').\n\n"
+        "ANTI-CLICHÊ OBRIGATÓRIO NO GANCHO:\n"
+        "- PROIBIDO usar clichês genéricos ou frases vazias como: 'NUNCA FAÇA ISSO', 'ISSO MUDA TUDO', 'PRESTE ATENÇÃO', 'VOCÊ NÃO VAI ACREDITAR', 'OLHA O QUE ACONTECEU', 'SURPRESA TOTAL'.\n"
+        "- O gancho DEVE descrever o fato concreto ou a tensão específica que está sendo falada no trecho (3 a 5 palavras em CAIXA ALTA).\n\n"
         "Regras dos Campos:\n"
         f"1. 'hook': {niche_info['hook_directive']} NUNCA use nomes de patrocinadores no gancho.\n"
         f"2. 'title': {niche_info['title_directive']}\n"
@@ -1256,12 +1345,15 @@ def generate_part_copy(transcript_text: str, part_num: int, total_parts: int | N
         "Você é um Copywriter Especialista em Vídeos Curtos Virais e Retenção (TikTok, Reels, Shorts).\n"
         f"Você está criando o gancho e a copy para a {part_label} de uma série de vídeos.\n\n"
         f"{PT_BR_LANGUAGE_RULES}\n\n"
+        "PERSPECTIVA MANDATÓRIA:\n"
+        "- Canal de cortes/curadoria: PROIBIDO escrever em 1ª pessoa ('eu vi', 'ajudei', 'parei').\n"
+        "- OBRIGATÓRIO escrever em 3ª pessoa ('Ele viu', 'O motorista ajudou', 'Veja o que aconteceu').\n\n"
         f"Estilo do nicho selecionado:\n- Hook: {niche_info['hook_directive']}\n- Legenda: {niche_info['caption_directive']}\n\n"
         "Regras dos Campos:\n"
         "1. 'hook': Frase curta de 3 a 5 palavras em CAIXA ALTA destacando a tensão ou assunto principal deste trecho específico "
         f"(ex: 'ISSO NINGUÉM ESPERAVA 👀', 'O ERRO QUE ELE COMETEU 😱'). Pode terminar com | {part_label}.\n"
         f"2. 'title': Título curto e magnético indicando a parte (ex: 'O Momento Decisivo ({part_label}) #Shorts').\n"
-        "3. 'caption': Legenda envolvente resumindo este trecho, CTA para curtir/comentar e 5 hashtags relevantes ao tema.\n\n"
+        "3. 'caption': Legenda envolvente resumindo este trecho em 3ª pessoa, CTA para curtir/comentar e 5 hashtags relevantes ao tema.\n\n"
         "Retorne APENAS um JSON válido no formato:\n"
         "{\n"
         "  \"hook\": \"FRASE EM CAIXA ALTA (3 A 5 PALAVRAS)\",\n"
@@ -1287,5 +1379,82 @@ def generate_part_copy(transcript_text: str, part_num: int, total_parts: int | N
     except Exception as e:
         structlog.get_logger().warning("ai_analyzer.part_copy.failed", part=part_num, error=str(e)[:150])
         return default_res
+
+
+def generate_batch_parts_copy(parts_info: list[dict], niche_preset: str = "general") -> dict[int, dict]:
+    """
+    Gera copy para todas as partes em UMA ÚNICA chamada LLM para evitar Rate Limit (429) e acelerar o pipeline.
+    parts_info: [{"idx": 1, "text": "trecho de transcrição"}, ...]
+    Retorna: {1: {"hook": "...", "title": "...", "caption": "..."}, ...}
+    """
+    import structlog
+    niche_info = _get_niche_instructions(niche_preset)
+    total_parts = len(parts_info)
+    default_results = {}
+    for p in parts_info:
+        idx = p["idx"]
+        part_label = f"PARTE {idx} DE {total_parts}" if total_parts > 1 else f"PARTE {idx}"
+        default_results[idx] = {
+            "hook": f"{part_label} 🔥",
+            "title": f"Cortes - {part_label} #Shorts",
+            "caption": (
+                f"{part_label} 🎬🔥\n\n"
+                f"Assista com atenção e siga para não perder a sequência!\n\n"
+                f"#cortes #viral #shorts #reels #tiktok #parte{idx}"
+            ),
+        }
+
+    if not parts_info:
+        return default_results
+
+    parts_text_block = []
+    for p in parts_info:
+        idx = p["idx"]
+        txt = (p.get("text") or "").strip()[:400]
+        parts_text_block.append(f"--- PARTE {idx} ---\n{txt}")
+
+    full_context = "\n\n".join(parts_text_block)
+
+    system_prompt = (
+        "Você é um Copywriter Especialista em Séries Virais para TikTok, Reels e Shorts.\n"
+        f"Gere ganchos, títulos e legendas para {total_parts} partes de uma série de vídeos contínuos.\n\n"
+        f"{PT_BR_LANGUAGE_RULES}\n\n"
+        "PERSPECTIVA MANDATÓRIA:\n"
+        "- Canal de cortes/curadoria: PROIBIDO escrever em 1ª pessoa ('eu vi', 'ajudei', 'parei').\n"
+        "- OBRIGATÓRIO escrever em 3ª pessoa ('Ele viu', 'O motorista ajudou', 'Veja o que aconteceu').\n\n"
+        f"Estilo do nicho:\n- Hook: {niche_info['hook_directive']}\n- Legenda: {niche_info['caption_directive']}\n\n"
+        "Retorne APENAS um JSON válido no formato:\n"
+        "{\n"
+        '  "1": {"hook": "FRASE CURTA | PARTE 1", "title": "Título Parte 1", "caption": "Legenda 1"},\n'
+        '  "2": {"hook": "FRASE CURTA | PARTE 2", "title": "Título Parte 2", "caption": "Legenda 2"}\n'
+        "}"
+    )
+
+    user_prompt = f"Gere as copies para as partes abaixo:\n\n{full_context}"
+
+    try:
+        data = _call_llm_json(system_prompt, user_prompt, temperature=0.4)
+        start_pos = data.find("{")
+        end_pos = data.rfind("}") + 1
+        if start_pos != -1 and end_pos > start_pos:
+            res_dict = json.loads(data[start_pos:end_pos])
+            results = dict(default_results)
+            for k, val in res_dict.items():
+                try:
+                    k_int = int(k)
+                    if k_int in results and isinstance(val, dict):
+                        results[k_int] = {
+                            "hook": sanitize_ptbr_text(val.get("hook", default_results[k_int]["hook"])).strip().upper(),
+                            "title": sanitize_ptbr_text(val.get("title", default_results[k_int]["title"])).strip(),
+                            "caption": sanitize_ptbr_text(val.get("caption", default_results[k_int]["caption"])).strip(),
+                        }
+                except (ValueError, TypeError):
+                    continue
+            return results
+        return default_results
+    except Exception as e:
+        structlog.get_logger().warning("ai_analyzer.batch_parts_copy.failed", error=str(e)[:150])
+        return default_results
+
 
 

@@ -13,20 +13,6 @@ const CONNECTIONS = [
     desc:  'Publica automaticamente no TikTok, Instagram Reels e YouTube Shorts via Buffer API',
   },
   {
-    id:    'instagram',
-    label: 'Instagram Reels (Direto)',
-    emoji: '📸',
-    href:  '/auth/instagram/login',
-    desc:  'Publicação direta via Meta Graph API',
-  },
-  {
-    id:    'tiktok',
-    label: 'TikTok (Direto)',
-    emoji: '🎵',
-    href:  '/auth/tiktok/login',
-    desc:  'Publicação direta via Content Posting API v2',
-  },
-  {
     id:    'google_drive',
     label: 'Google Drive',
     emoji: '💾',
