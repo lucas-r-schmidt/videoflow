@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 import json
 import aiofiles
@@ -34,7 +35,7 @@ class JobCreate(BaseModel):
     jump_cut: bool = True
     platforms: list[str] = ["buffer"]
     subtitle_style: str = "none"   # none | simple | karaoke
-    aspect_mode: str = "fill"      # fill | blur | split
+    aspect_mode: str = "fill"      # fill | blur | split | screen_cam | sport | sport_fit | sport_follow
     niche_preset: str = "general"  # general | emotional | debate
     enable_hook: bool = True
     hook_text: str | None = None
@@ -45,11 +46,33 @@ class JobCreate(BaseModel):
 
     # Transformação Audiovisual Anti-Content ID (Sprint 2 & 4)
     enable_bgm: bool = True
-    speed_boost: float = 1.03
+    speed_boost: float = 1.0
     enable_headline: bool = True
+    enable_teaser: bool = False
     horizontal_flip: bool = False
     watermark_text: str | None = None
+    enable_cover: bool = True
+    enable_cta: bool = True
+    cta_text: str | None = None
+    include_part_numbers: bool = True
     buffer_profile: str | None = "clipe-que-vale"
+
+
+class UpdateJobSettingsRequest(BaseModel):
+    publish_mode: str | None = None # shareNow | addToQueue | scheduled
+    due_at: str | None = None
+    buffer_profile: str | None = None
+
+
+class UpdateJobCaptionRequest(BaseModel):
+    caption: str
+    title: str | None = None
+
+
+class PublishJobRequest(BaseModel):
+    publish_mode: str | None = None
+    buffer_profile: str | None = None
+    selected_clips: list[int] | None = None
 
 
 class JobResponse(BaseModel):
@@ -64,6 +87,7 @@ class JobResponse(BaseModel):
     due_at: str | None = None
     source_type: str | None = None
     source_url: str | None = None
+    source_title: str | None = None
     cut_mode: str | None = None
     subtitle_style: str | None = None
     aspect_mode: str | None = None
@@ -83,16 +107,21 @@ class JobResponse(BaseModel):
     enable_bgm: bool = True
     speed_boost: float = 1.03
     enable_headline: bool = True
+    enable_teaser: bool = False
     horizontal_flip: bool = False
     watermark_text: str | None = None
     platform_post_ids: str | None = "[]"
+    enable_cover: bool = True
+    enable_cta: bool = True
+    cta_text: str | None = None
+    include_part_numbers: bool = True
 
 
 def _serialize_job(job: Job) -> JobResponse:
     web_outputs = []
     output_files_list = job.output_files or []
     if not output_files_list and job.status == JobStatus.done:
-        output_dir = Path("/app/outputs")
+        output_dir = Path(settings.VIDEO_OUTPUT_DIR)
         if output_dir.exists():
             disk_files = sorted([str(p) for p in output_dir.glob(f"{job.id}_*.mp4")])
             if disk_files:
@@ -114,6 +143,7 @@ def _serialize_job(job: Job) -> JobResponse:
         due_at=getattr(job, "due_at", None),
         source_type=getattr(job, "source_type", None),
         source_url=getattr(job, "source_url", None) or getattr(job, "drive_file_id", None),
+        source_title=getattr(job, "source_title", None),
         cut_mode=getattr(job, "cut_mode", None),
         subtitle_style=getattr(job, "subtitle_style", None),
         aspect_mode=getattr(job, "aspect_mode", None),
@@ -128,27 +158,40 @@ def _serialize_job(job: Job) -> JobResponse:
         enable_bgm=getattr(job, "enable_bgm", True) if getattr(job, "enable_bgm", None) is not None else True,
         speed_boost=float(getattr(job, "speed_boost", 1.03) or 1.03),
         enable_headline=getattr(job, "enable_headline", True) if getattr(job, "enable_headline", None) is not None else True,
+        enable_teaser=bool(getattr(job, "enable_teaser", False)),
         horizontal_flip=bool(getattr(job, "horizontal_flip", False)),
         watermark_text=getattr(job, "watermark_text", None),
         platform_post_ids=getattr(job, "platform_post_ids", "[]") or "[]",
         buffer_profile=getattr(job, "buffer_profile", "clipe-que-vale") or "clipe-que-vale",
+        enable_cover=getattr(job, "enable_cover", True) if getattr(job, "enable_cover", None) is not None else True,
+        enable_cta=getattr(job, "enable_cta", True) if getattr(job, "enable_cta", None) is not None else True,
+        cta_text=getattr(job, "cta_text", None),
+        include_part_numbers=getattr(job, "include_part_numbers", True) if getattr(job, "include_part_numbers", None) is not None else True,
     )
 
 
 # ── Endpoints ─────────────────────────────────────────────────
 
 @router.get("/buffer-profiles")
-async def list_buffer_profiles():
+async def list_buffer_profiles(user: User = Depends(get_current_user)):
     """Retorna os perfis ativos cadastrados no Buffer Gateway (AutoPostHub)."""
     import httpx
     url = f"{settings.BUFFER_GATEWAY_URL.rstrip('/')}/api/v1/profiles"
     headers = {"X-API-Key": settings.BUFFER_GATEWAY_API_KEY}
-    default_profile = {
-        "id": settings.BUFFER_GATEWAY_PROFILE,
-        "name": "Clipe que Vale",
-        "description": "Perfil padrão multi-rede",
-        "default_services": ["tiktok", "instagram", "youtube"],
-    }
+    default_profiles = [
+        {
+            "id": settings.BUFFER_GATEWAY_PROFILE,
+            "name": "Clipe que Vale",
+            "description": "Perfil padrão multi-rede",
+            "default_services": ["tiktok", "instagram", "youtube"],
+        },
+        {
+            "id": "lukai-cortes",
+            "name": "LukAI Cortes",
+            "description": "Conteúdo • Ideias • Entretenimento",
+            "default_services": ["tiktok", "instagram", "youtube"],
+        },
+    ]
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
             resp = await client.get(url, headers=headers)
@@ -167,7 +210,7 @@ async def list_buffer_profiles():
                     ]
     except Exception as e:
         logger.warning("jobs.buffer_profiles.fetch_failed", error=str(e)[:120])
-    return [default_profile]
+    return default_profiles
 
 
 @router.get("", response_model=list[JobResponse])
@@ -189,6 +232,15 @@ async def list_jobs(
     return [_serialize_job(job) for job in jobs]
 
 
+def _should_check_authorized_channels(niche_preset: str | None, global_flag: bool) -> bool:
+    """Campanha Rafa & Junior permite qualquer vídeo de futebol no YouTube, sem exigir canal na whitelist."""
+    if not global_flag:
+        return False
+    if "rafa_junior" in (niche_preset or "").lower():
+        return False
+    return True
+
+
 @router.post("", status_code=202, response_model=JobResponse)
 @router.post("/", status_code=202, response_model=JobResponse)
 async def create_job(
@@ -198,22 +250,35 @@ async def create_job(
 ):
     job_data = payload.model_dump()
 
-    # Pre-flight Check: Whitelist de canais autorizados e carência mínima
+    # Pre-flight Check: Whitelist de canais autorizados e carência mínima (se habilitado)
     if payload.source_type == "youtube" and payload.source_url:
         from services.downloader import probe_youtube_metadata, check_channel_authorization
         try:
-            metadata = probe_youtube_metadata(payload.source_url)
+            metadata = await asyncio.to_thread(probe_youtube_metadata, payload.source_url)
+            job_data["channel_name"] = metadata.get("channel_name")
+            job_data["channel_id"] = metadata.get("channel_id")
+            job_data["channel_handle"] = metadata.get("channel_handle")
+            job_data["upload_date"] = str(metadata.get("upload_date") or "")
+            if metadata.get("title"):
+                job_data["source_title"] = metadata.get("title")
+
+            check_whitelist = _should_check_authorized_channels(
+                payload.niche_preset,
+                bool(getattr(settings, "CHECK_AUTHORIZED_CHANNELS", False)),
+            )
+            if check_whitelist:
+                is_auth, reason, matched_ch = await check_channel_authorization(metadata, session)
+                if not is_auth:
+                    raise HTTPException(status_code=400, detail=reason)
+        except HTTPException:
+            raise
         except Exception as e:
-            raise HTTPException(status_code=400, detail=str(e))
-
-        is_auth, reason, matched_ch = await check_channel_authorization(metadata, session)
-        if not is_auth:
-            raise HTTPException(status_code=400, detail=reason)
-
-        job_data["channel_name"] = metadata.get("channel_name")
-        job_data["channel_id"] = metadata.get("channel_id")
-        job_data["channel_handle"] = metadata.get("channel_handle")
-        job_data["upload_date"] = str(metadata.get("upload_date") or "")
+            if _should_check_authorized_channels(
+                payload.niche_preset,
+                bool(getattr(settings, "CHECK_AUTHORIZED_CHANNELS", False)),
+            ):
+                raise HTTPException(status_code=400, detail=str(e))
+            logger.warning("jobs.probe_metadata.warning", error=str(e), url=payload.source_url)
 
     split_long = job_data.pop("split_long_clips", True)
     if job_data.get("cut_mode") == "highlights":
@@ -251,8 +316,13 @@ async def upload_job(
     enable_bgm: bool = Form(True),
     speed_boost: float = Form(1.03),
     enable_headline: bool = Form(True),
+    enable_teaser: bool = Form(False),
     horizontal_flip: bool = Form(False),
     watermark_text: str | None = Form(None),
+    enable_cover: bool = Form(True),
+    enable_cta: bool = Form(True),
+    cta_text: str | None = Form(None),
+    include_part_numbers: bool = Form(True),
     buffer_profile: str = Form("clipe-que-vale"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -305,6 +375,7 @@ async def upload_job(
         user_id=user.id,
         source_type="upload",
         source_url=str(saved_path),
+        source_title=file.filename,
         cut_mode=effective_cut_mode,
         part_duration=part_duration,
         max_clip_duration=max_clip_duration,
@@ -322,8 +393,13 @@ async def upload_job(
         enable_bgm=enable_bgm,
         speed_boost=speed_boost,
         enable_headline=enable_headline,
+        enable_teaser=enable_teaser,
         horizontal_flip=horizontal_flip,
         watermark_text=watermark_text,
+        enable_cover=enable_cover,
+        enable_cta=enable_cta,
+        cta_text=cta_text,
+        include_part_numbers=include_part_numbers,
         buffer_profile=buffer_profile,
     )
     session.add(job)
@@ -333,6 +409,16 @@ async def upload_job(
     celery_app.send_task("workers.pipeline_task.run_pipeline", args=[job.id])
 
     return _serialize_job(job)
+
+
+async def _get_owned_job(job_id: str, user: User, session: AsyncSession, not_found_detail: str = "Job não encontrado.") -> Job:
+    """Busca o job por ID e valida posse (dono ou admin)."""
+    job = await session.get(Job, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    if job.user_id and job.user_id != user.id and getattr(user, "role", None) != "admin":
+        raise HTTPException(status_code=403, detail="Sem permissão para acessar este job.")
+    return job
 
 
 @router.get("/{job_id}", response_model=JobResponse)
@@ -347,7 +433,7 @@ async def get_job(
         raise HTTPException(404, "Job not found")
 
     # Verifica isolamento de tenant se job possuir dono
-    if job.user_id and job.user_id != user.id:
+    if job.user_id and job.user_id != user.id and getattr(user, "role", None) != "admin":
         raise HTTPException(404, "Job not found")
 
     return _serialize_job(job)
@@ -364,7 +450,7 @@ async def cancel_job(
     if not job:
         raise HTTPException(404, "Job não encontrado")
 
-    if job.user_id and job.user_id != user.id:
+    if job.user_id and job.user_id != user.id and getattr(user, "role", None) != "admin":
         raise HTTPException(403, "Sem permissão para cancelar este job")
 
     if job.status in (JobStatus.done, JobStatus.failed, JobStatus.cancelled):
@@ -400,21 +486,124 @@ async def cancel_job(
     return {"message": "Job cancelado com sucesso", "status": job.status, "job_id": job.id}
 
 
+@router.post("/{job_id}/reprocess", response_model=JobResponse)
+async def reprocess_job(
+    job_id: str,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await session.execute(select(Job).where(Job.id == job_id))
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(404, "Job não encontrado")
+
+    if job.user_id and job.user_id != user.id and getattr(user, "role", None) != "admin":
+        raise HTTPException(403, "Sem permissão para reprocessar este job")
+
+    if job.status not in (JobStatus.done, JobStatus.failed, JobStatus.cancelled):
+        raise HTTPException(409, f"Job ainda está ativo (status: {job.status})")
+
+    # Limpa temporários anteriores (preservando arquivo original se for upload)
+    try:
+        tmp_dir = Path(settings.VIDEO_TMP_DIR)
+        source_upload_path = Path(job.source_url).resolve() if job.source_type == "upload" and job.source_url else None
+        for f in tmp_dir.glob(f"{job_id}*"):
+            if source_upload_path and f.resolve() == source_upload_path:
+                continue
+            f.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+    job.status = JobStatus.queued
+    job.error_message = None
+    job.output_files = []
+    job.platform_post_ids = "[]"
+    job.clip_intervals = None
+    job.generated_caption = None
+    job.generated_title = None
+    job.hook_text = None
+    await session.commit()
+    await session.refresh(job)
+
+    celery_app.send_task("workers.pipeline_task.run_pipeline", args=[job.id])
+    return _serialize_job(job)
+
+
+@router.patch("/{job_id}/publish-mode", response_model=JobResponse)
+@router.patch("/{job_id}/settings", response_model=JobResponse)
+async def update_job_settings(
+    job_id: str,
+    payload: UpdateJobSettingsRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """
+    Atualiza configurações do corte (modo de disparo, agendamento ou perfil Buffer).
+    """
+    job = await _get_owned_job(job_id, user, session)
+
+    if payload.publish_mode is not None:
+        if payload.publish_mode not in ("shareNow", "addToQueue", "scheduled"):
+            raise HTTPException(status_code=400, detail="Modo de disparo inválido.")
+        job.publish_mode = payload.publish_mode
+
+    if payload.due_at is not None:
+        job.due_at = payload.due_at
+
+    if payload.buffer_profile is not None:
+        job.buffer_profile = payload.buffer_profile
+
+    await session.commit()
+    await session.refresh(job)
+    return _serialize_job(job)
+
+
+@router.patch("/{job_id}/caption", response_model=JobResponse)
+async def update_job_caption(
+    job_id: str,
+    payload: UpdateJobCaptionRequest,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """
+    Atualiza a legenda gerada e/ou título do corte, aplicando conformidade de campanha.
+    """
+    job = await _get_owned_job(job_id, user, session)
+
+    # Salva exatamente o texto editado pelo usuário sem mutações
+    job.generated_caption = (payload.caption or "").strip()
+
+    if payload.title is not None and payload.title.strip():
+        job.generated_title = payload.title.strip()
+
+    await session.commit()
+    await session.refresh(job)
+    return _serialize_job(job)
+
+
 @router.post("/{job_id}/publish", response_model=JobResponse)
 async def publish_approved_job(
     job_id: str,
+    payload: PublishJobRequest | None = None,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     """
     Aprova e dispara a publicação dos cortes gerados para as plataformas configuradas.
     """
-    job = await session.get(Job, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job não encontrado.")
+    job = await _get_owned_job(job_id, user, session)
+
+    if payload:
+        if payload.publish_mode and payload.publish_mode in ("shareNow", "addToQueue", "scheduled"):
+            job.publish_mode = payload.publish_mode
+        if payload.buffer_profile:
+            job.buffer_profile = payload.buffer_profile
+
+    if not job.platforms:
+        job.platforms = ["buffer"]
 
     if not job.output_files:
-        output_dir = Path("/app/outputs")
+        output_dir = Path(settings.VIDEO_OUTPUT_DIR)
         if output_dir.exists():
             disk_files = sorted([str(p) for p in output_dir.glob(f"{job.id}_*.mp4")])
             if disk_files:
@@ -426,13 +615,20 @@ async def publish_approved_job(
     if not job.output_files:
         raise HTTPException(status_code=400, detail="O vídeo ainda não foi processado ou não gerou cortes.")
 
+    selected_clips: list[int] | None = None
+    if payload and payload.selected_clips is not None:
+        valid_indices = list(dict.fromkeys(i for i in payload.selected_clips if 0 <= i < len(job.output_files)))
+        if not valid_indices:
+            raise HTTPException(status_code=400, detail="Selecione ao menos um corte para publicar.")
+        selected_clips = valid_indices
+
     job.approval_status = "approved"
     job.status = JobStatus.publishing
     await session.commit()
     await session.refresh(job)
 
     # Dispara task de publicação no Celery
-    celery_app.send_task("workers.pipeline_task.publish_job_task", args=[job.id])
+    celery_app.send_task("workers.pipeline_task.publish_job_task", args=[job.id, selected_clips])
 
     return _serialize_job(job)
 
@@ -443,9 +639,7 @@ async def reject_job(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
-    job = await session.get(Job, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job não encontrado.")
+    job = await _get_owned_job(job_id, user, session)
 
     job.approval_status = "rejected"
     await session.commit()
@@ -463,9 +657,7 @@ async def kill_job(
     """
     Aciona o Kill Switch: exclui postagens remotas no Buffer / Instagram e cancela o Job imediatamente.
     """
-    job = await session.get(Job, job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job não encontrado.")
+    job = await _get_owned_job(job_id, user, session)
 
     job.approval_status = "removed_by_takedown"
     job.status = JobStatus.cancelled

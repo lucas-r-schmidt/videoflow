@@ -43,12 +43,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     # Download YouTube e JS challenge solver (n challenge)
     curl \
+    unzip \
     quickjs \
     # tini: gerencia sinais corretamente (importante para Celery)
     tini \
     # Utilitários
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# ── Deno (runtime JS oficial recomendado pelo yt-dlp) ─────────
+RUN ARCH=$(uname -m) && \
+    if [ "$ARCH" = "aarch64" ]; then DENO_ARCH="aarch64-unknown-linux-gnu"; else DENO_ARCH="x86_64-unknown-linux-gnu"; fi && \
+    curl -fsSL "https://github.com/denoland/deno/releases/latest/download/deno-${DENO_ARCH}.zip" -o /tmp/deno.zip && \
+    unzip -q /tmp/deno.zip -d /usr/local/bin && \
+    chmod a+rx /usr/local/bin/deno && \
+    rm -f /tmp/deno.zip
 
 # ── yt-dlp (atualizado separado do pip para facilitar update) ─
 RUN curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \

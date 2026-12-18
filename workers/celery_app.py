@@ -24,9 +24,9 @@ celery_app.config_from_object({
             "task": "workers.pipeline_task.watch_channels_task",
             "schedule": 6 * 3600.0, # A cada 6 horas
         },
-        "cleanup-orphan-files-daily": {
+        "cleanup-orphan-files-hourly": {
             "task": "workers.pipeline_task.cleanup_old_files_task",
-            "schedule": 12 * 3600.0, # A cada 12 horas
+            "schedule": 3600.0, # A cada 1 hora
         },
     },
 })

@@ -21,6 +21,7 @@ services:
       - "8000:8000"
     env_file: .env
     volumes:
+      - video_tmp:/tmp/videos
       - video_outputs:/app/outputs
       - .:/app
     depends_on:

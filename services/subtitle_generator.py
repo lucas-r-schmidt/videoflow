@@ -158,7 +158,7 @@ def generate_srt(segments: list[dict], output_path: Path, max_chars: int = 42) -
 
 # ── 4. Gera ASS (estilo karaoke — palavra por palavra + gancho) ─
 
-def get_ass_header(middle_align: bool = False) -> str:
+def get_ass_header(middle_align: bool = False, theme: str | None = None) -> str:
     """
     Gera cabeçalho ASS.
     Se middle_align=True (ex: split-screen / podcast), posiciona a legenda no centro vertical (Alignment 5)
@@ -168,6 +168,42 @@ def get_ass_header(middle_align: bool = False) -> str:
     default_margin_v = 0 if middle_align else 480
     hook_margin_v = 220 if middle_align else 320
     headline_margin_v = 140
+    cta_margin_v = 360
+
+    is_sicoob = (theme or "").lower() == "sicoob"
+    is_lukai = (theme or "").lower() == "lukai"
+
+    if is_lukai:
+        # Caixa reservada de legendas LukAI fica em y=1355..1543 (x=142..936) em 1080x1920
+        default_align = 2
+        default_margin_v = 415
+        default_margin_h = 170
+        default_font_size = 52
+        default_back = "&H00000000"
+        default_outline = 3
+        default_shadow = 1
+        hook_margin_v = 380
+    else:
+        default_margin_h = 60
+        default_font_size = 66
+        default_back = "&H99000000"
+        default_outline = 4
+        default_shadow = 2
+
+    # Sicoob proíbe amarelo/roxo/azul/vermelho/laranja; usa Turquesa oficial #00AE9D (ASS BGR: 9DAE00)
+    # LukAI usa ciano elétrico #00D4FF (ASS BGR: FFD400)
+    if is_sicoob:
+        hook_color = "&H009DAE00"
+        headline_bg = "&HCC9DAE00"
+        cta_bg = "&HCC9DAE00"
+    elif is_lukai:
+        hook_color = "&H00FFD400"
+        headline_bg = "&HCC111827"
+        cta_bg = "&HCC111827"
+    else:
+        hook_color = "&H0000FFFF"
+        headline_bg = "&HCC111827"
+        cta_bg = "&HCC111827"
 
     return (
         "[Script Info]\n"
@@ -177,9 +213,10 @@ def get_ass_header(middle_align: bool = False) -> str:
         "WrapStyle: 0\n\n"
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Default,Arial,66,&H00FFFFFF,&H000000FF,&H00000000,&H99000000,-1,0,0,0,100,100,2,0,1,4,2,{default_align},60,60,{default_margin_v},1\n"
-        f"Style: Hook,Arial,58,&H0000FFFF,&H000000FF,&H00000000,&HAA000000,-1,0,0,0,100,100,2,0,3,16,0,8,70,70,{hook_margin_v},1\n"
-        f"Style: Headline,Arial,50,&H00FFFFFF,&H000000FF,&H00000000,&HCC111827,-1,0,0,0,100,100,2,0,3,16,0,8,60,60,{headline_margin_v},1\n"
+        f"Style: Default,Arial,{default_font_size},&H00FFFFFF,&H000000FF,&H00000000,{default_back},-1,0,0,0,100,100,2,0,1,{default_outline},{default_shadow},{default_align},{default_margin_h},{default_margin_h},{default_margin_v},1\n"
+        f"Style: Hook,Arial,58,{hook_color},&H000000FF,&H00000000,&HAA000000,-1,0,0,0,100,100,2,0,3,16,0,8,70,70,{hook_margin_v},1\n"
+        f"Style: Headline,Arial,50,&H00FFFFFF,&H000000FF,&H00000000,{headline_bg},-1,0,0,0,100,100,2,0,3,16,0,8,60,60,{headline_margin_v},1\n"
+        f"Style: CTA,Arial,54,&H00FFFFFF,&H000000FF,&H00000000,{cta_bg},-1,0,0,0,100,100,2,0,3,16,0,2,60,60,{cta_margin_v},1\n"
         f"Style: Watermark,Arial,36,&H55FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,2,1,3,45,45,115,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -196,6 +233,9 @@ def format_hook_text(text: str, max_chars_per_line: int = 24) -> str:
     except Exception:
         pass
     text = mask_sensitive_words(text)
+    # Remove hashtags residuais (ex: #Shorts) e emojis (evita quadrado tofu [] no libass)
+    text = re.sub(r"#[\w\d_]+", "", text)
+    text = re.sub(r"[\U00010000-\U0010ffff]", "", text)
     # Remove caracteres de controle de injeção ASS e quebras de linha
     safe = re.sub(r"[\r\n\{\}\\]+", " ", text).strip()
     clean = re.sub(r"\s+", " ", safe).upper()
@@ -241,6 +281,15 @@ def create_watermark_event(watermark_text: str, duration: float = 60.0) -> str:
     return f"Dialogue: 0,0:00:00.00,{end_str},Watermark,,0,0,0,,{safe}"
 
 
+def create_cta_event(cta_text: str, total_duration: float = 60.0, cta_duration: float = 3.0) -> str:
+    """Gera a linha Dialogue ASS para o CTA de engajamento nos últimos segundos."""
+    formatted = format_hook_text(cta_text, max_chars_per_line=24)
+    start_time = max(0.0, total_duration - cta_duration)
+    start_str = _ass_time(start_time)
+    end_str = _ass_time(total_duration)
+    return f"Dialogue: 3,{start_str},{end_str},CTA,,0,0,0,,{{\\fad(250,200)}}{formatted}"
+
+
 def generate_ass_hook_only(
     output_path: Path,
     hook_text: str,
@@ -249,8 +298,11 @@ def generate_ass_hook_only(
     headline_text: str | None = None,
     watermark_text: str | None = None,
     total_duration: float = 60.0,
+    cta_text: str | None = None,
+    cta_duration: float = 3.0,
+    theme: str | None = None,
 ) -> Path:
-    """Gera arquivo .ass contendo apenas o gancho visual, banner superior ou marca d'água."""
+    """Gera arquivo .ass contendo apenas o gancho visual, banner superior, marca d'água ou CTA."""
     events = []
     has_hook = bool(hook_text and hook_text.strip())
     headline_start = duration if has_hook else 0.0
@@ -261,7 +313,9 @@ def generate_ass_hook_only(
         events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
     if has_hook:
         events.append(create_hook_event(hook_text.strip(), duration))
-    header = get_ass_header(middle_align)
+    if cta_text and cta_text.strip():
+        events.append(create_cta_event(cta_text.strip(), total_duration=total_duration, cta_duration=cta_duration))
+    header = get_ass_header(middle_align, theme=theme)
     output_path.write_text(header + "\n".join(events), encoding="utf-8")
     return output_path
 
@@ -276,8 +330,11 @@ def generate_ass_simple(
     headline_text: str | None = None,
     watermark_text: str | None = None,
     total_duration: float = 60.0,
+    cta_text: str | None = None,
+    cta_duration: float = 3.0,
+    theme: str | None = None,
 ) -> Path:
-    """Gera arquivo .ass para legendas simples linha a linha, com gancho, headline e watermark opcionais."""
+    """Gera arquivo .ass para legendas simples linha a linha, com gancho, headline, watermark e CTA opcionais."""
     words  = extract_words(segments)
     blocks = []
     buf    = []
@@ -306,13 +363,17 @@ def generate_ass_simple(
         events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
     if has_hook:
         events.append(create_hook_event(hook_text.strip(), hook_duration))
+    if cta_text and cta_text.strip():
+        events.append(create_cta_event(cta_text.strip(), total_duration=total_duration, cta_duration=cta_duration))
 
-    for start, end, text in blocks:
+    for idx_b, (start, end, text) in enumerate(blocks):
+        next_start = blocks[idx_b + 1][0] if (idx_b + 1) < len(blocks) else total_duration
+        held_end = min(end + 1.2, next_start - 0.05) if next_start > end else end
         events.append(
-            f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Default,,0,0,0,,{text}"
+            f"Dialogue: 0,{_ass_time(start)},{_ass_time(held_end)},Default,,0,0,0,,{text}"
         )
 
-    header = get_ass_header(middle_align)
+    header = get_ass_header(middle_align, theme=theme)
     output_path.write_text(header + "\n".join(events), encoding="utf-8")
     return output_path
 
@@ -327,11 +388,14 @@ def generate_ass_karaoke(
     headline_text: str | None = None,
     watermark_text: str | None = None,
     total_duration: float = 60.0,
+    cta_text: str | None = None,
+    cta_duration: float = 3.0,
+    theme: str | None = None,
 ) -> Path:
     """
     Gera arquivo .ass com efeito karaoke:
     linha com N palavras visíveis, palavra ativa em amarelo bold,
-    mais gancho no topo, banner superior e marca d'água se fornecidos.
+    mais gancho no topo, banner superior, marca d'água e CTA se fornecidos.
     """
     words  = extract_words(segments)
     events = []
@@ -344,6 +408,8 @@ def generate_ass_karaoke(
         events.append(create_headline_event(headline_text.strip(), total_duration, start_time=headline_start))
     if has_hook:
         events.append(create_hook_event(hook_text.strip(), hook_duration))
+    if cta_text and cta_text.strip():
+        events.append(create_cta_event(cta_text.strip(), total_duration=total_duration, cta_duration=cta_duration))
 
     # Agrupa em janelas de words_per_line
     for i in range(0, len(words), words_per_line):
@@ -352,23 +418,38 @@ def generate_ass_karaoke(
             continue
 
         for active_idx, active in enumerate(group):
-            # Monta linha: palavras antes (branco), ativa (amarelo bold), depois (branco dim)
+            # Monta linha: palavras antes (branco), ativa (destaque bold), depois (branco dim)
+            t_low = (theme or "").lower()
+            if t_low == "sicoob":
+                active_color = "&H009DAE00&"
+            elif t_low == "lukai":
+                active_color = "&H00FFD400&"
+            else:
+                active_color = "&H00FFFF&"
             parts = []
             for j, w in enumerate(group):
                 if j < active_idx:
                     parts.append(f"{{\\c&H00FFFFFF&}}{w.text}")
                 elif j == active_idx:
-                    parts.append(f"{{\\c&H00FFFF&\\b1}}{w.text}{{\\b0}}")
+                    parts.append(f"{{\\c{active_color}\\b1}}{w.text}{{\\b0}}")
                 else:
                     parts.append(f"{{\\c&H88FFFFFF&}}{w.text}")
             line_text = " ".join(parts)
 
+            # Para a última palavra do grupo, mantém a linha na tela por até 1.2s ou até a próxima fala começar
+            ev_end = active.end
+            if active_idx == len(group) - 1:
+                next_word_idx = i + words_per_line
+                next_start = words[next_word_idx].start if next_word_idx < len(words) else total_duration
+                if next_start > active.end:
+                    ev_end = min(active.end + 1.2, next_start - 0.05)
+
             events.append(
-                f"Dialogue: 0,{_ass_time(active.start)},{_ass_time(active.end)},"
+                f"Dialogue: 0,{_ass_time(active.start)},{_ass_time(ev_end)},"
                 f"Default,,0,0,0,,{line_text}"
             )
 
-    header = get_ass_header(middle_align)
+    header = get_ass_header(middle_align, theme=theme)
     output_path.write_text(header + "\n".join(events), encoding="utf-8")
     return output_path
 

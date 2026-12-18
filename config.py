@@ -18,8 +18,8 @@ class Settings(BaseSettings):
 
     # Segurança
     FERNET_KEY: str
-    ADMIN_PIN: str = "240810"
-    ADMIN_EMAIL: str = "lucas.r.schmidt@gmail.com"
+    ADMIN_PIN: str = ""
+    ADMIN_EMAIL: str = ""
 
     # Google Drive
     GOOGLE_CLIENT_ID: str = ""
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # LLM (Gemini / Groq / Cerebras / OpenRouter / OpenAI / Ollama)
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.8-flash"
+    GEMINI_MODEL: str = "gemini-2.5-flash"
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"
     GROQ_FALLBACK_MODEL: str = "openai/gpt-oss-20b"
@@ -77,12 +77,37 @@ class Settings(BaseSettings):
 
     # Buffer Gateway
     BUFFER_GATEWAY_URL: str = "https://hub.flowmedia.com.br"
-    BUFFER_GATEWAY_API_KEY: str = "gateway_secret_token_123"
+    BUFFER_GATEWAY_API_KEY: str = ""
     BUFFER_GATEWAY_PROFILE: str = "clipe-que-vale"
-    BUFFER_GATEWAY_DEFAULT_SERVICES: str = "tiktok,instagram,youtube"
+    BUFFER_GATEWAY_DEFAULT_SERVICES: str = "tiktok,instagram,youtube,kwai"
     BUFFER_GATEWAY_MODE: str = "shareNow"
 
+    # Cut.Pro API (leitura gratuita de workspace, saldo, conexões, templates e pré-análise)
+    CUTPRO_API_KEY: str = ""
+    CUTPRO_API_BASE_URL: str = "https://api.cut.pro/api/v1"
+
+    # Engajamento & Capa
+    ENABLE_CTA: bool = True
+    CTA_DURATION: float = 3.0
+    CTA_TEXT: str = "CURTE, COMPARTILHA E SEGUE PARA MAIS! 🔥"
+    COVER_OFFSET_MS: int = 1000
+
+    # Retenção & Viralização (Fase 2)
+    ENABLE_PUNCH_IN: bool = True
+
+    # Corte adaptativo (alinhamento por pensamento/tema)
+    CLIP_ADAPTIVE_ENABLED: bool = True
+    CLIP_HARD_MAX_SEC: float = 180.0
+    CLIP_HARD_MIN_SEC: float = 20.0
+    CLIP_MIN_RATIO: float = 0.5
+    CLIP_MAX_RATIO: float = 1.35
+    CLIP_END_BACK_SEC: float = 12.0
+    CLIP_END_EXTEND_SEC: float = 20.0
+
     # Compliance & Governança
+    CHECK_AUTHORIZED_CHANNELS: bool = False
+    ALLOW_CREATIVE_COMMONS_BYPASS: bool = True
+    ENABLE_LEGACY_PRESETS: bool = False
     TAKEDOWN_CONTACT_EMAIL: str = "clipequevale@gmail.com"
 
 

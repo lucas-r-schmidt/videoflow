@@ -3,6 +3,10 @@ import json
 import httpx
 import numpy as np
 from pathlib import Path
+try:
+    import structlog
+except ImportError:
+    import logging as structlog  # fallback para testes sem structlog
 
 from config import settings
 
@@ -104,10 +108,265 @@ def sanitize_ptbr_text(text: str) -> str:
     out = re.sub(r"\?{2,}", "?", out)
     out = re.sub(r"!{2,}", "!", out)
 
+    # Correção de alucinações fonéticas de espanhol/portunhol e termos farmacêuticos
+    out = _replace_word(r"\bbiogiliza[çc][ãa]o\b", "liofilização", out)
+    out = _replace_word(r"\bbiogilizad[oa]s?\b", "liofilizado", out)
+    out = _replace_word(r"\bbioliza[çc][ãa]o\b", "liofilização", out)
+    out = _replace_word(r"\bbiolizad[oa]s?\b", "liofilizado", out)
+    out = _replace_word(r"\bti[sz][ie]patid[ae]\b", "Tirzepatida", out)
+    out = _replace_word(r"\btir[sz][ie]patin[ae]\b", "Tirzepatida", out)
+    out = _replace_word(r"\btir[sz]epatid[ae]\b", "Tirzepatida", out)
+    out = _replace_word(r"\btirzipatid[ae]\b", "Tirzepatida", out)
+    out = _replace_word(r"\bmonjar[ou]\b", "Mounjaro", out)
+    out = re.sub(r"\b(?:beefitway|be\s*fit\s*way|bi\s*fit\s*way)\b", "BeFitWay", out, flags=re.IGNORECASE)
+    out = re.sub(r"\b(evapora|concentra|transforma em|vira|mistura|do)\s+polvo\b", r"\1 o pó", out, flags=re.IGNORECASE)
+    out = re.sub(r"\b(em|no|do)\s+polvo\b", r"\1 pó", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bpolvo\b", "pó", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bfechar o tap[ãa]o\b", "tampar o frasco", out, flags=re.IGNORECASE)
+    out = re.sub(r"\bo tap[ãa]o\b", "a tampa", out, flags=re.IGNORECASE)
+
     # Normaliza espaços múltiplos
     out = re.sub(r"[ \t]+", " ", out).strip()
 
     return out
+
+
+def _enforce_single_part_caption(caption: str, niche_preset: str) -> str:
+    """Aplica conformidade de campanha para um corte individual."""
+    preset = (niche_preset or "").lower()
+    if any(k in preset for k in ("toguro", "slimex", "shape_inexplicavel")):
+        mandatory = ["#toguro", "#shapeinexplicavel", "#slimex"]
+        cap = re.sub(r"@[\w\.-]+", "", caption)
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", cap).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)}".strip()
+
+    elif "achismos" in preset:
+        mandatory = ["#achismostv", "#theclippers"]
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:3] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", caption)
+        body = re.sub(r"@[\w\.-]+", "", body).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)} @achismostv".strip()
+
+    elif "nobre" in preset:
+        mandatory = ["#nobreinvestidor", "#mercadofinanceiro"]
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", caption)
+        body = re.sub(r"@[\w\.-]+", "", body).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)} @umnobreinvestidor".strip()
+
+    elif "befitway" in preset:
+        mandatory = ["#befitway", "#theclippers"]
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", caption)
+        body = re.sub(r"@[\w\.-]+", "", body).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)} @befitway".strip()
+
+    elif "rafa_junior" in preset:
+        # Campanha AutoClipper: Rafa & Junior — A Sua Vez Passou
+        mandatory = ["#rafaejunior", "#asuavezpassou", "#theclippers"]
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:1] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", caption)
+        body = re.sub(r"@[\w\.-]+", "", body).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)} @rafaejunioroficial".strip()
+
+    elif "sicoob" in preset:
+        # AutoClipper Sicoob: obrigatório CTA + #sicoob #theclippers @sicoob
+        # Corrige nomenclaturas proibidas ('a Sicoob' -> 'o Sicoob', 'cooperativa de crédito' -> 'cooperativa financeira')
+        mandatory = ["#sicoob", "#theclippers"]
+        cap = re.sub(r"\ba\s+sicoob\b", "o Sicoob", caption, flags=re.IGNORECASE)
+        cap = re.sub(r"\bcooperativa\s+de\s+cr[ée]dito\b", "cooperativa financeira", cap, flags=re.IGNORECASE)
+        cap = re.sub(r"\bcooperativas\s+de\s+cr[ée]dito\b", "cooperativas financeiras", cap, flags=re.IGNORECASE)
+        cap = re.sub(r"\b(?:melhores\s+taxas|taxas\s+mais\s+justas)\b", "condições cooperativas", cap, flags=re.IGNORECASE)
+        cap = re.sub(r"\bfa[çc]a\s+parte\b", "conheça", cap, flags=re.IGNORECASE)
+
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+
+        body = re.sub(r"#[\w\d_]+", "", cap)
+        body = re.sub(r"@[\w\.-]+", "", body).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        cta_phrase = "Assista o vídeo completo no canal do Sicoob"
+        if "canal do sicoob" not in body.lower():
+            body = f"{body}. {cta_phrase}" if body and not body.endswith((".", "!", "?")) else (f"{body} {cta_phrase}" if body else cta_phrase)
+        return f"{body}\n\n{' '.join(final_tags)} @sicoob".strip()
+
+    elif "podpah_realoficial" in preset or "realoficial" in preset:
+        # Campeonato Podpah 4.0 (Real Oficial): #realoficial obrigatória + até 3 hashtags contextuais
+        mandatory = ["#realoficial"]
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in mandatory and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:3] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", caption).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)}".strip()
+
+    elif "ai_predictions" in preset or "augmented" in preset:
+        # Campeonato AI Predictions 2027 | Augmented (Real Oficial): sem #/@ obrigatória, até 4 hashtags contextuais em PT
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:4]
+        body = re.sub(r"#[\w\d_]+", "", caption).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        return f"{body}\n\n{' '.join(final_tags)}".strip() if final_tags else body
+
+    elif "jon_vlogs" in preset or "jonvlogs" in preset or "jonvlog" in preset:
+        # Campeonato Jon Vlogs 3 (Cut.Pro): #publi no início (Cláusula 6.10) + até 3 hashtags contextuais + #cutpro #jonvlogs (sem @)
+        mandatory = ["#cutpro", "#jonvlogs"]
+        excluded = {"#cutpro", "#jonvlogs", "#publi", "#publicidade"}
+        cap = re.sub(r"@[\w\.-]+", "", caption)
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in excluded and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:3] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", cap).strip()
+        body = re.sub(r"^(?:parceria\s+paga\s+com\s+jon\s*vlogs|conte[úu]do\s+patrocinado)[\s\.\-:!]*", "", body, flags=re.IGNORECASE).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        publi_prefix = "#publi Parceria paga com Jon Vlogs."
+        full_body = f"{publi_prefix} {body}".strip() if body else publi_prefix
+        return f"{full_body}\n\n{' '.join(final_tags)}".strip()
+
+    elif "robozinho" in preset:
+        # Copa dos Cortes do Robozinho19 (Cut.Pro): #publi no início + até 3 hashtags contextuais + #cutpro #robozinho19 (o @ específico por rede entra na publicação/UI)
+        mandatory = ["#cutpro", "#robozinho19"]
+        excluded = {"#cutpro", "#robozinho19", "#publi", "#publicidade"}
+        cap = re.sub(r"@[\w\.-]+", "", caption)
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in excluded and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:3] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", cap).strip()
+        body = re.sub(r"^(?:parceria\s+paga\s+com\s+robozinho19|conte[úu]do\s+patrocinado)[\s\.\-:!]*", "", body, flags=re.IGNORECASE).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        publi_prefix = "#publi Parceria paga com Robozinho19."
+        full_body = f"{publi_prefix} {body}".strip() if body else publi_prefix
+        return f"{full_body}\n\n{' '.join(final_tags)}".strip()
+
+    elif "kiko" in preset or "chicabana" in preset:
+        # Campanha Kiko Chicabana Exclusive (Cut.Pro): #publi no início + até 2 hashtags contextuais + #cutpro #kikochicabanaexclusive #chicabana @kikochicabanaoficial @chicabana
+        mandatory = ["#cutpro", "#kikochicabanaexclusive", "#chicabana"]
+        excluded = {"#cutpro", "#kikochicabanaexclusive", "#chicabana", "#publi", "#publicidade"}
+        cap = re.sub(r"@[\w\.-]+", "", caption)
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in excluded and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", cap).strip()
+        body = re.sub(r"^(?:parceria\s+paga\s+com\s+kiko\s+chicabana|conte[úu]do\s+patrocinado)[\s\.\-:!]*", "", body, flags=re.IGNORECASE).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        publi_prefix = "#publi Parceria paga com Kiko Chicabana."
+        full_body = f"{publi_prefix} {body}".strip() if body else publi_prefix
+        return f"{full_body}\n\n{' '.join(final_tags)} @kikochicabanaoficial @chicabana".strip()
+
+    elif "perfeitos_mentirosos" in preset or "perfeitosmentirosos" in preset:
+        # Campanha Perfeitos Mentirosos | Prime Video (AutoClipper):
+        # - Proibido marcar elenco (@ de atores); @ específico da Prime Video entra na publicação/UI
+        # - Obrigatório citar "Perfeitos Mentirosos" e CTA para assistir no Prime Video
+        # - Até 2 hashtags contextuais + #PerfeitosMentirosos #PrimeVideo #ad
+        mandatory = ["#PerfeitosMentirosos", "#PrimeVideo", "#ad"]
+        excluded = {"#perfeitosmentirosos", "#primevideo", "#ad", "#publi", "#publicidade"}
+        cap = re.sub(r"@[\w\.-]+", "", caption)
+        raw_tags = re.findall(r"#[\w\d_]+", cap, flags=re.IGNORECASE)
+        context_tags = []
+        for t in raw_tags:
+            tl = t.lower()
+            if tl not in excluded and tl not in [x.lower() for x in context_tags]:
+                context_tags.append(t)
+        final_tags = context_tags[:2] + mandatory
+        body = re.sub(r"#[\w\d_]+", "", cap).strip()
+        body = re.sub(r"\n{3,}", "\n\n", body)
+        if not body:
+            body = "Jude e Aegan estão entregando tudo em Perfeitos Mentirosos! 👀❤️ Perfeitos Mentirosos, já disponível no Prime Video."
+        else:
+            if "perfeitos mentirosos" not in body.lower():
+                body = f"{body} Perfeitos Mentirosos, já disponível no Prime Video."
+            elif "prime video" not in body.lower():
+                body = f"{body} Já disponível no Prime Video."
+        return f"{body}\n\n{' '.join(final_tags)}".strip()
+
+    else:
+        raw_tags = re.findall(r"#[\w\d_]+", caption, flags=re.IGNORECASE)
+        if len(raw_tags) > 5:
+            seen = set()
+            keep = []
+            for t in raw_tags:
+                if t.lower() not in seen:
+                    seen.add(t.lower())
+                    keep.append(t)
+                if len(keep) >= 5:
+                    break
+            body = re.sub(r"#[\w\d_]+", "", caption).strip()
+            body = re.sub(r"\n{3,}", "\n\n", body)
+            return f"{body}\n\n{' '.join(keep)}".strip()
+        return caption
+
+
+def _enforce_niche_caption_rules(caption: str, niche_preset: str) -> str:
+    """Aplica conformidade estrita com regulamentos específicos de campanhas, suportando multi-partes."""
+    if not caption:
+        return ""
+    parts = re.split(r'\n*={10,}\n*', caption)
+    if len(parts) > 1:
+        sanitized_parts = [_enforce_single_part_caption(p, niche_preset) for p in parts if p.strip()]
+        return ("\n\n" + ("=" * 40) + "\n\n").join(sanitized_parts)
+    return _enforce_single_part_caption(caption, niche_preset)
 
 
 
@@ -115,7 +374,540 @@ def sanitize_ptbr_text(text: str) -> str:
 
 def _get_niche_instructions(niche_preset: str) -> dict:
     preset = (niche_preset or "general").lower()
-    if "emotional" in preset or "ajuda" in preset or "emocao" in preset:
+
+    # ── Campanha AutoClipper: Toguro & Slimex (Shape Inexplicável 2.0) ────────
+    if "toguro" in preset or "slimex" in preset or "shape_inexplicavel" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: TOGURO & SLIMEX — SHAPE INEXPLICÁVEL 2.0):\n"
+                "- Prioridade ABSOLUTA para a jornada do Toguro em busca do emagrecimento/Shape Inexplicável: uso de Tirzepatida, "
+                "perda de peso, balança, dieta, superação física, treinos e bastidores da visita à fábrica da Slimex no Paraguai.\n"
+                "- REGRA DE OURO DA CAMPANHA: Se houver no vídeo falas sobre o uso da Tirzepatida, emagrecimento, peso ou "
+                "evolução corporal, esses trechos TÊM PRIORIDADE MÁXIMA (Score 10) sobre qualquer outro assunto.\n"
+                "- DESQUALIFIQUE ou dê score baixo (< 5) para trechos paralelos de cotidiano (visitas a adegas, compras, "
+                "passeios, carros, conversas avulsas de negócios sem ligação com treino, saúde ou emagrecimento).\n"
+                "- A marca Slimex DEVE aparecer de forma natural, discreta e contextualizada, NUNCA como publicidade forçada.\n"
+                "- RIGOROSAMENTE PROIBIDO: chamadas comerciais, ofertas, cupons de desconto, links de compra ou tom de vendedor.\n"
+                "- RIGOROSAMENTE PROIBIDO: alegações médicas de emagrecimento milagroso, resultados irreais ou eficácia de produtos não autorizadas no material original.\n"
+                "- RIGOROSAMENTE PROIBIDO: alterar falas ou tirar trechos de contexto.\n"
+                "- GLOSSÁRIO TÉCNICO OBRIGATÓRIO (VÍDEOS DA FÁBRICA NO PARAGUAI):\n"
+                "  * O processo farmacêutico industrial de desidratação do peptídeo a vácuo/frio é 'LIOFILIZAÇÃO' (NUNCA invente 'biogilização', 'biolização').\n"
+                "  * 'Polvo' em espanhol significa 'PÓ' ou 'peptídeo em pó'. NUNCA use a palavra 'polvo' em títulos ou ganchos em português.\n"
+                "  * 'Tapón' em espanhol significa 'tampa' ou 'rolha' do frasco de injeção, NUNCA 'tapão'.\n"
+                "  * O medicamento é 'Tirzepatida'.\n"
+                "- Score 9 a 10 para momentos de curiosidade genuína, bastidores inéditos, desafios e superação física."
+            ),
+            "hook_directive": "Gancho forte e magnético em CAIXA ALTA (3 a 5 palavras) em 3ª pessoa instigando a jornada ou o bastidor (ex: 'O BASTIDOR NO PARAGUAI 👀', 'A JORNADA DO TOGURO 🔥', 'O QUE ELE ENCONTROU LÁ?', 'A DECISÃO DO TOGURO 💥'). NUNCA use nomes comerciais nem promessas milagrosas no gancho.",
+            "title_directive": "Título autêntico e curioso em 3ª pessoa narrando o momento do Toguro (ex: 'Toguro mostra os bastidores da visita à fábrica no Paraguai #Shorts', 'A jornada do Toguro em busca do Shape Inexplicável #Shorts'). Máximo 60 caracteres.",
+            "caption_directive": (
+                "REGRA CRÍTICA E INEGOCIÁVEL DA AUDITORIA AUTOCLIPPER:\n"
+                "- Legenda em 3ª pessoa descrevendo a cena e valorizando a jornada do Toguro com curiosidade.\n"
+                "- Inclua de 1 a 2 hashtags de CONTEXTO diretamente ligadas ao tema específico da fala (ex: se o corte fala de games/GTA, use #gta #games; se fala de treino, use #treino; etc.).\n"
+                "- OBRIGATÓRIO incluir as 3 hashtags oficiais da campanha: #toguro #shapeinexplicavel #slimex\n"
+                "- LIMITE MÁXIMO TOTAL: 5 hashtags no total (até 2 de contexto + as 3 obrigatórias).\n"
+                "- TERMINANTEMENTE PROIBIDO marcar qualquer perfil com @ (sem @toguro, sem @slimex, sem nenhum arroba sob pena de desclassificação)."
+            ),
+            "default_hook": "A JORNADA DO TOGURO 🔥",
+            "default_title": "Toguro na Busca do Shape Inexplicável #Shorts",
+            "default_caption": (
+                "Toguro mostrando mais um capítulo da sua jornada! 🇵🇾\n\n"
+                "#toguro #shapeinexplicavel #slimex"
+            ),
+        }
+
+    # ── Campanha AutoClipper: AchismosTV | Podcast & Gerações ────────────────
+    elif "achismos" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: ACHISMOSTV — PODCAST & GERAÇÕES):\n"
+                "- Prioridade ABSOLUTA para diálogos marcantes, reflexões de vida, humor inteligente, "
+                "conflitos/debates entre diferentes gerações e revelações autênticas de convidados no AchismosTV (Maurício Meirelles).\n"
+                "- O clipe DEVE preservar com rigor o contexto original das declarações e a dignidade de todos os participantes.\n"
+                "- RIGOROSAMENTE PROIBIDO: distorcer falas, ridicularizar pessoas, criar desinformação ou difamação.\n"
+                "- Score 9 a 10 para momentos com começo, meio e desfecho envolventes, risadas espontâneas e reflexões que geram identificação e debate nos comentários."
+            ),
+            "hook_directive": "Gancho magnético e instigante em CAIXA ALTA (3 a 5 palavras) provocando curiosidade sobre o assunto ou choque de opiniões (ex: 'O CHOQUE DE GERAÇÕES! 😱', 'A HISTÓRIA QUE SURPREENDEU', 'VOCÊ CONCORDA COM ELE? 👀', 'A VISÃO DELES MUDOU! 🔥', 'O RELATO DO CONVIDADO 🎙️'). NUNCA use clichês vazios.",
+            "title_directive": "Título curto, curioso e autêntico em 3ª pessoa narrando o debate ou relato (ex: 'O que mudou de uma geração para outra? 👀 #Shorts', 'Esse papo do Achismos rendeu reflexão! #Shorts'). Máximo 60 caracteres.",
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA ACHISMOSTV:\n"
+                "- Legenda em 3ª pessoa instigando o debate saudável e reflexão do público sobre o assunto do corte.\n"
+                "- Inclua de 1 a 3 hashtags de CONTEXTO diretamente ligadas ao tema específico da fala (ex: se o corte fala de games/GTA, use #gta #games; se fala de finanças, use #dinheiro; se fala de humor, use #humor, etc.).\n"
+                "- OBRIGATÓRIO incluir ao final as duas hashtags e marcação oficial da campanha: #achismostv #theclippers @achismostv\n"
+                "- LIMITE MÁXIMO TOTAL: 5 hashtags no total (até 3 de contexto + as 2 obrigatórias).\n"
+                "- Lembrete interno: no Instagram deve ser feito Collab com @achismostv."
+            ),
+            "default_hook": "O CHOQUE DE GERAÇÕES! 😱",
+            "default_title": "Momento Marcante no AchismosTV #Shorts",
+            "default_caption": (
+                "Esse papo do Achismos Podcast rendeu reflexões valiosas! 🎙️\n\n"
+                "#achismostv #theclippers @achismostv"
+            ),
+        }
+
+    # ── Campanha AutoClipper: Nobre Investidor (Rafael) ──────────────────────
+    elif "nobre" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: NOBRE INVESTIDOR — RAFAEL):\n"
+                "- Prioridade ABSOLUTA para falas, explicações e análises apresentadas pelo próprio Rafael (Nobre Investidor) "
+                "sobre educação financeira, mercado financeiro, bolsa de valores, ações, estratégias com opções "
+                "(venda de put, venda coberta, travas, hedge, gestão de risco, fluxo institucional) e oportunidades do mercado.\n"
+                "- ESTRUTURA OBRIGATÓRIA: Dê preferência a trechos com COMEÇO, DESENVOLVIMENTO E CONCLUSÃO completos, "
+                "preservando integralmente o sentido e o contexto da fala original do Rafael.\n"
+                "- RIGOROSAMENTE PROIBIDO:\n"
+                "  1. Cortes com apenas falas de convidados, entrevistas ou terceiros sem a participação ativa do Rafael.\n"
+                "  2. Promessas de ganhos garantidos, rentabilidade certa, enriquecimento rápido ou investimentos 'sem risco'.\n"
+                "  3. Transformar opiniões/análises educacionais em recomendações individuais de compra ou venda de ativos.\n"
+                "  4. Informações financeiras distorcidas, manipuladas, fora de contexto ou que incentivem decisões financeiras irresponsáveis.\n"
+                "  5. Qualquer trecho que prejudique a imagem do Nobre Investidor.\n"
+                "- Score 9 a 10 para explicações claras, didáticas e bem concluídas sobre conceitos financeiros, estratégias de opções e gestão de risco."
+            ),
+            "hook_directive": (
+                "Gancho educativo, claro e objetivo em CAIXA ALTA (3 a 5 palavras) descrevendo o conceito ou análise do trecho "
+                "(ex: 'COMO FUNCIONAM AS OPÇÕES 📊', 'ESTRATÉGIA NA BOLSA 📈', 'GESTÃO DE RISCO REAL 💡', 'LEITURA DO MERCADO 📉'). "
+                "TERMINANTEMENTE PROIBIDO sensacionalismo ou promessas financeiras ('FIQUE RICO', 'LUCRO GARANTIDO', 'DINHEIRO FÁCIL', 'COMPRE AGORA')."
+            ),
+            "title_directive": (
+                "Título educativo, fiel ao conteúdo original e sem sensacionalismo em 3ª pessoa "
+                "(ex: 'Rafael explica como funciona a gestão de risco em opções #Shorts', 'Entenda o fluxo institucional no mercado financeiro #Shorts'). "
+                "PROIBIDO prometer resultados financeiros ou dar recomendação individual de investimento. Máximo 60 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA AUDITORIA NOBRE INVESTIDOR (AUTOCLIPPER):\n"
+                "- Legenda educativa em 3ª pessoa preservando fielmente o contexto da explicação do Rafael, sem sensacionalismo.\n"
+                "- PROIBIDO prometer ganhos garantidos, rentabilidade certa, enriquecimento rápido ou fazer recomendação individual de investimento.\n"
+                "- Inclua até 2 hashtags contextuais do tema (ex: #opcoes #bolsadevalores #educacaofinanceira).\n"
+                "- OBRIGATÓRIO incluir ao final as 2 hashtags oficiais da campanha: #nobreinvestidor #mercadofinanceiro e a marcação @umnobreinvestidor.\n"
+                "- LIMITE MÁXIMO TOTAL: até 4 hashtags no total (até 2 contextuais + as 2 obrigatórias)."
+            ),
+            "default_hook": "ESTRATÉGIA NO MERCADO 📊",
+            "default_title": "Análise sobre educação financeira e opções #Shorts",
+            "default_caption": (
+                "Rafael (Nobre Investidor) explica conceitos importantes sobre mercado financeiro, estratégias e gestão de risco.\n\n"
+                "#educacaofinanceira #nobreinvestidor #mercadofinanceiro @umnobreinvestidor"
+            ),
+        }
+
+    # ── Campanha AutoClipper: BeFitWay ───────────────────────────────────────
+    elif "befitway" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: BEFITWAY — FITNESS, DIETA & IA):\n"
+                "- Prioridade ABSOLUTA para demonstrações práticas do aplicativo BeFitWay calculando calorias e macros "
+                "com uma foto do prato, dicas reais de déficit calórico, emagrecimento sem pesar comida, "
+                "rotina de treino/cardio e transformações físicas apresentadas no acervo oficial.\n"
+                "- O clipe DEVE manter fielmente o contexto e a mensagem original da BeFitWay.\n"
+                "- RIGOROSAMENTE PROIBIDO:\n"
+                "  1. Qualquer menção ou conteúdo de bets, apostas esportivas ou jogos de azar.\n"
+                "  2. Promessas milagrosas irreais ou distorção das funcionalidades do aplicativo.\n"
+                "  3. Conteúdo ofensivo, impróprio ou fora do nicho fitness, saúde, alimentação e bem-estar.\n"
+                "- Score 9 a 10 para momentos visuais fortes mostrando o app em ação ou ganchos práticos sobre dieta/calorias."
+            ),
+            "hook_directive": (
+                "Gancho magnético em CAIXA ALTA (3 a 5 palavras) despertando curiosidade sobre dieta prática, déficit calórico "
+                "ou contagem de calorias por foto (ex: 'CALORIAS EM 1 FOTO 📸', 'DIETA SEM PESAR COMIDA 🔥', "
+                "'O SEGREDO DO DÉFICIT 💪', 'MACROS EM 2 SEGUNDOS ⚡'). "
+                "PROIBIDO clichês vazios ou promessas médicas milagrosas."
+            ),
+            "title_directive": (
+                "Título curto e atrativo incentivando conhecer o app BeFitWay ou mostrando o benefício prático "
+                "(ex: 'Como contar calorias tirando apenas 1 foto do prato #Shorts', 'O segredo do déficit calórico sem pesar comida #Shorts'). "
+                "Máximo 60 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA BEFITWAY (AUTOCLIPPER):\n"
+                "- Legenda envolvente no nicho fitness/alimentação incentivando o público a conhecer o app BeFitWay.\n"
+                "- Inclua até 2 hashtags contextuais ligadas ao tema do vídeo (ex: #deficitcalorico #dieta #fitness).\n"
+                "- OBRIGATÓRIO incluir ao final as 2 hashtags oficiais e a marcação: #befitway #theclippers @befitway\n"
+                "- LIMITE MÁXIMO TOTAL: até 4 hashtags no total (até 2 contextuais + #befitway #theclippers)."
+            ),
+            "default_hook": "CALORIAS EM 1 FOTO 📸",
+            "default_title": "Descubra as calorias da refeição com 1 foto #Shorts",
+            "default_caption": (
+                "Simplifique sua dieta e controle suas calorias e macros sem complicação com a BeFitWay! 📸💪\n\n"
+                "#dieta #fitness #befitway #theclippers @befitway"
+            ),
+        }
+
+    # ── Campanha AutoClipper: Rafa & Junior — A Sua Vez Passou ───────────────
+    elif "rafa_junior" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: RAFA & JUNIOR — 'A SUA VEZ PASSOU' / FUTEBOL):\n"
+                "- Conteúdo OBRIGATORIAMENTE de futebol: lances, gols, dribles, comemorações, bastidores e notícias.\n"
+                "- Prioridade para Neymar no Santos, Super Santos 2027, títulos e comemorações do Palmeiras em 2026 "
+                "e momentos marcantes do futebol em geral. Formatos de edit/montagem/tela dividida são bem-vindos.\n"
+                "- Duração livre, porém NUNCA menor que 15 segundos. Escolha o trecho pelo ritmo do lance "
+                "(início da jogada até a comemoração/reação).\n"
+                "- O áudio final receberá a música 'A Sua Vez Passou' por cima: priorize momentos de forte impacto VISUAL, "
+                "que funcionem sem depender da fala.\n"
+                "- RIGOROSAMENTE PROIBIDO: conteúdo sem relação com futebol; associar Rafa & Junior a situações negativas "
+                "ou prejudicar a imagem da dupla; bets/apostas.\n"
+                "- Score 9 a 10 para lances icônicos e momentos de grande emoção."
+            ),
+            "hook_directive": (
+                "Gancho curto em CAIXA ALTA (3 a 5 palavras) com linguagem autêntica de lances e edits de futebol "
+                "(ex: 'NEYMAR HUMILHA A ZAGA ⚽', 'DRIBLE ABSURDO NA ÁREA 🔥', 'QUE GOLAÇO DE PLACA 🚀', "
+                "'CAMISA PESADA DECIDE 🏆', 'OLHA O QUE ELE FEZ 👀'). "
+                "PROIBIDO inventar histórias genéricas sem relação com a jogada (ex: 'ELE AGRADECE', 'ATITUDE EMOCIONANTE') "
+                "e PROIBIDO tom negativo ou ofensivo."
+            ),
+            "title_directive": (
+                "Título curto de futebol (máx. 60 caracteres) citando o lance/jogador/time "
+                "(ex: 'Neymar decide de novo no Santos #Shorts')."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA RAFA & JUNIOR (AUTOCLIPPER):\n"
+                "- Legenda curta e empolgante sobre o lance de futebol.\n"
+                "- Até 1 hashtag contextual (ex: #futebol).\n"
+                "- OBRIGATÓRIO incluir ao final: #rafaejunior #asuavezpassou #theclippers @rafaejunioroficial\n"
+                "- Nunca associar a dupla a nada negativo."
+            ),
+            "default_hook": "OLHA ESSE LANCE! ⚽",
+            "default_title": "Lance absurdo no futebol! #Shorts",
+            "default_caption": (
+                "A sua vez passou! ⚽🔥\n\n"
+                "#futebol #rafaejunior #asuavezpassou #theclippers @rafaejunioroficial"
+            ),
+        }
+
+    # ── Campanha AutoClipper: Sicoob ─────────────────────────────────────────
+    elif "sicoob" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHA AUTOCLIPPER: SICOOB — EDUCAÇÃO FINANCEIRA, COOPERATIVISMO & NEGÓCIOS):\n"
+                "- Prioridade ABSOLUTA para histórias reais de empreendedores e pessoas, educação financeira prática, "
+                "planejamento financeiro, alertas contra golpes, controle de gastos e cooperativismo do acervo oficial do Sicoob.\n"
+                "- Mantenha o protagonista da história em evidência e priorize trechos com começo, desenvolvimento e conclusão que despertem curiosidade para o vídeo completo.\n"
+                "- RIGOROSAMENTE PROIBIDO:\n"
+                "  1. Retirar falas de contexto, alterar dados/números ou criar promessas financeiras.\n"
+                "  2. Chamar o Sicoob de 'banco', usar 'cooperativa de crédito' ou escrever 'a Sicoob' (o correto é sempre 'o Sicoob' / 'instituição financeira cooperativa' / 'cooperativa financeira').\n"
+                "  3. Usar as expressões 'melhores taxas', 'taxas mais justas' ou 'faça parte'.\n"
+                "- Score 9 a 10 para histórias autênticas de negócios ('Por Trás do Negócio') e dicas claras de finanças pessoais ('Mistérios do Seu Bolso')."
+            ),
+            "hook_directive": (
+                "Gancho informativo e curioso em CAIXA ALTA (3 a 5 palavras) fiel ao trecho "
+                "(ex: 'QUANTO CUSTA ABRIR UM NEGÓCIO?', 'O ERRO NO 13º SALÁRIO', 'COMO EVITAR ESSE GOLPE', 'PLANEJAMENTO FINANCEIRO NA PRÁTICA'). "
+                "PROIBIDO sensacionalismo, promessas financeiras ou termos proibidos ('banco', 'melhores taxas', 'a Sicoob')."
+            ),
+            "title_directive": (
+                "Título claro, curioso e fiel ao vídeo original incentivando assistir ao completo "
+                "(ex: 'Uma história que ensina muito sobre dinheiro | Assista o vídeo completo no canal do Sicoob #Shorts'). "
+                "Máximo 75 caracteres. PROIBIDO chamar Sicoob de 'banco' ou prometer lucro."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA SICOOB (AUTOCLIPPER):\n"
+                "- Legenda fiel ao vídeo sobre educação financeira, empreendedorismo ou cooperativismo.\n"
+                "- OBRIGATÓRIO incluir o CTA exato: 'Assista o vídeo completo no canal do Sicoob'.\n"
+                "- OBRIGATÓRIO incluir ao final: #sicoob #theclippers @sicoob (pode incluir até 2 hashtags contextuais antes, máx. 4 hashtags no total).\n"
+                "- TERMINANTEMENTE PROIBIDO usar: 'banco', 'cooperativa de crédito', 'a Sicoob', 'melhores taxas', 'taxas mais justas' ou 'faça parte'."
+            ),
+            "default_hook": "LIÇÃO DE EDUCAÇÃO FINANCEIRA 💡",
+            "default_title": "Uma história que ensina sobre finanças | Canal do Sicoob #Shorts",
+            "default_caption": (
+                "Um aprendizado importante sobre planejamento financeiro e negócios. "
+                "Assista o vídeo completo no canal do Sicoob\n\n"
+                "#educacaofinanceira #planejamento #sicoob #theclippers @sicoob"
+            ),
+        }
+
+    # ── Campanha Real Oficial: Campeonato Podpah 4.0 ────────────────────────
+    elif "podpah_realoficial" in preset or "realoficial" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPEONATO PODPAH 4.0 — REAL OFICIAL):\n"
+                "- Prioridade ABSOLUTA para momentos de alto potencial viral do ecossistema Podpah TV "
+                "(Podcast Podpah, Madhouse, Rango Brabo, Quebrada FC, Podpaquera, Podpah Visita, "
+                "Conflito Total, Falha de Cobertura, De Mala e Cuia, Batalha da Aldeia, Bom Dia Quebrada, Visitantes, Copa Podpah).\n"
+                "- Busque resenhas autênticas, risadas espontâneas, histórias envolventes, debates quentes e revelações de convidados "
+                "com começo, desenvolvimento e desfecho fortes.\n"
+                "- RIGOROSAMENTE PROIBIDO: retirar falas de contexto de forma manifestamente enganosa, atribuir falas inexistentes, "
+                "difamação, discurso de ódio ou conteúdo ofensivo/ilícito.\n"
+                "- Score 9 a 10 para trechos dinâmicos e completos que prendem atenção nos primeiros 3 segundos e geram comentários."
+            ),
+            "hook_directive": (
+                "Gancho magnético e autêntico em CAIXA ALTA (3 a 5 palavras) capturando a energia da resenha ou revelação "
+                "(ex: 'ESSA HISTÓRIA FOI INSANA 🔥', 'NÃO DAVA PRA SEGURAR O RISO 😂', 'O CONVIDADO SOLTOU ESSA 👀', 'O CLIMA MUDOU NA HORA 😱'). "
+                "PROIBIDO clickbait mentiroso ou distorcer a fala original."
+            ),
+            "title_directive": (
+                "Título curto, curioso e autêntico em 3ª pessoa narrando o momento do episódio "
+                "(ex: 'A história mais absurda que rolou nesse papo 😂 #Shorts', 'O que ele revelou no meio da resenha 👀 #Shorts'). "
+                "Máximo 60 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DO CAMPEONATO PODPAH 4.0 (REAL OFICIAL):\n"
+                "- Legenda envolvente em 3ª pessoa contextualizando o momento e puxando comentários do público.\n"
+                "- Inclua até 3 hashtags contextuais ligadas diretamente ao tema, programa ou convidado do corte (ex: #podpah #podcast #resenha).\n"
+                "- OBRIGATÓRIO incluir a hashtag oficial #realoficial ao final em TODAS as plataformas (sem ela o corte é desclassificado).\n"
+                "- LIMITE MÁXIMO TOTAL: até 4 hashtags no total (até 3 contextuais + #realoficial)."
+            ),
+            "default_hook": "ESSA RESENHA RENDEU 🔥",
+            "default_title": "Momento imperdível no Podpah 🎙️ #Shorts",
+            "default_caption": (
+                "Esse papo rendeu demais! O que você achou desse momento? 🎙️🔥\n\n"
+                "#podpah #podcast #cortes #realoficial"
+            ),
+        }
+
+    # ── Campanha Real Oficial: AI Predictions 2027 | Augmented ──────────────
+    elif "ai_predictions" in preset or "augmented" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPEONATO AI PREDICTIONS 2027 | AUGMENTED — REAL OFICIAL):\n"
+                "- Prioridade ABSOLUTA para previsões ousadas sobre Inteligência Artificial em 2027, números e apostas concretas, "
+                "bastidores do Vale do Silício, opiniões fortes sobre empresas/modelos de IA e menções à Augmented "
+                "na live de Bernardo Precht e Felipe Lourenço.\n"
+                "- PRESERVE O CONTEXTO INTEGRAL: título, legenda e gancho chamativos só são válidos quando batem fielmente "
+                "com o que foi dito na live.\n"
+                "- RIGOROSAMENTE PROIBIDO: mudar o sentido de uma previsão, inventar polêmica inexistente, colocar palavras na boca "
+                "dos apresentadores ou usar legenda/texto em idioma diferente de PORTUGUÊS (chinês/inglês/outros = rejeição imediata).\n"
+                "- Score 9 a 10 para previsões impactantes com começo, raciocínio e conclusão claros."
+            ),
+            "hook_directive": (
+                "Gancho magnético e fiel ao trecho em CAIXA ALTA, ESTRITAMENTE EM PORTUGUÊS (3 a 5 palavras) "
+                "(ex: 'PREVISÃO OUSADA PARA 2027 🤖', 'BASTIDORES DO VALE DO SILÍCIO 🔥', 'O FUTURO DA IA EM 2027 👀', 'APOSTA FORTE SOBRE IA ⚡'). "
+                "PROIBIDO qualquer outro idioma que não seja português."
+            ),
+            "title_directive": (
+                "Título curto, chamativo e fiel ao que foi dito na live, em 3ª pessoa e em PORTUGUÊS "
+                "(ex: 'A previsão mais ousada para a IA em 2027 🤖 #Shorts', 'O que vai mudar na tecnologia até 2027 👀 #Shorts'). "
+                "Máximo 60 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA DO CAMPEONATO AI PREDICTIONS 2027 (REAL OFICIAL):\n"
+                "- Legenda 100% em PORTUGUÊS (proibido chinês ou outro idioma) contextualizando a previsão e incentivando debate nos comentários.\n"
+                "- Inclua até 4 hashtags contextuais ligadas ao tema do corte (ex: #inteligenciaartificial #ia #tecnologia #augmented).\n"
+                "- Não há hashtag ou @ obrigatória na campanha — não invente marcações desnecessárias e preserve o contexto fiel."
+            ),
+            "default_hook": "PREVISÃO PARA 2027 🤖",
+            "default_title": "O futuro da IA em 2027 segundo o Vale do Silício #Shorts",
+            "default_caption": (
+                "Qual dessas previsões sobre inteligência artificial para 2027 você acha mais provável? 🤖🔥\n\n"
+                "#inteligenciaartificial #ia #tecnologia #augmented"
+            ),
+        }
+
+    # ── Campanha Cut.Pro: Campeonato Jon Vlogs 3 (R$ 50 mil • 17/12/2026–16/01/2027) ──
+    elif "jon_vlogs" in preset or "jonvlogs" in preset or "jonvlog" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPEONATO JON VLOGS 3 — CUT.PRO):\n"
+                "- Prioridade ABSOLUTA para os melhores momentos das lives na Kick (kick.com/jonvlogs), vídeos recentes do YouTube (@JonVlogs) "
+                "e participações/interações evidentes do próprio Jon em outros conteúdos: reações espontâneas, humor, desafios, "
+                "histórias marcantes, resenhas com amigos/convidados e interações divertidas com o chat.\n"
+                "- DESQUALIFIQUE IMEDIATAMENTE (Score 1 a 3 — NUNCA SELECIONE): trechos sobre antigos relacionamentos do Jon, "
+                "ex-namoradas, fofocas amorosas do passado.\n"
+                "- DESQUALIFIQUE IMEDIATAMENTE (Score 1 a 3 — NUNCA SELECIONE): divulgação de cassinos, casas de apostas, bets, "
+                "links promocionais ou afiliados usando a imagem do Jon.\n"
+                "- PRESERVE O CONTEXTO INTEGRAL: não fragmente cortes sem sentido (Cláusula 9.2.i) e não distorça falas.\n"
+                "- Score 9 a 10 para momentos virais de energia alta, risadas genuínas, situações inesperadas e desfechos claros com o Jon em foco."
+            ),
+            "hook_directive": (
+                "Gancho forte, dinâmico e em CAIXA ALTA (3 a 5 palavras) em 3ª pessoa instigando o momento do Jon "
+                "(ex: 'O JON NÃO ACREDITOU! 😂', 'A REAÇÃO DO JON 🔥', 'ISSO SAIU DO CONTROLE 👀', 'O BASTIDOR DA LIVE 💥'). "
+                "PROIBIDO mencionar antigos relacionamentos, cassinos ou apostas."
+            ),
+            "title_directive": (
+                "Título curto, chamativo e autêntico em 3ª pessoa sobre o momento do Jon Vlogs "
+                "(ex: 'A reação do Jon Vlogs nessa live 😂 #Shorts', 'O que aconteceu na live do Jon? 👀 #Shorts'). "
+                "Máximo 60 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DO CAMPEONATO JON VLOGS 3 (CUT.PRO):\n"
+                "- O sistema adiciona automaticamente '#publi Parceria paga com Jon Vlogs.' no início da legenda (Cláusula 6.10).\n"
+                "- Legenda em 3ª pessoa contextualizando a cena e puxando comentário/engajamento natural.\n"
+                "- Inclua até 3 hashtags de CONTEXTO diretamente ligadas ao tema do corte (ex: #live #kick #resenha #cortes).\n"
+                "- OBRIGATÓRIO incluir as hashtags oficiais da campanha: #cutpro #jonvlogs\n"
+                "- LIMITE MÁXIMO TOTAL: 5 hashtags (até 3 de contexto + #cutpro #jonvlogs).\n"
+                "- PROIBIDO: tags de farm/bug de algoritmo (ex: #TVアニメ), divulgação de cassinos/afiliados/links promocionais ou menção a antigos relacionamentos."
+            ),
+            "default_hook": "A REAÇÃO DO JON 🔥",
+            "default_title": "Momento imperdível na live do Jon Vlogs #Shorts",
+            "default_caption": (
+                "#publi Parceria paga com Jon Vlogs. O Jon Vlogs não segurou nessa live! 😂🔥 O que você achou desse momento?\n\n"
+                "#live #kick #cortes #cutpro #jonvlogs"
+            ),
+        }
+
+    # ── Campanha Cut.Pro: Copa dos Cortes do Robozinho19 (R$ 40 mil) ─────────
+    elif "robozinho" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (COPA DOS CORTES DO ROBOZINHO19 — CUT.PRO):\n"
+                "- Prioridade ABSOLUTA para os melhores momentos das lives e VODs do Robozinho19 na Kick (kick.com/robozinho19):\n"
+                "  1. GTA RP e RedM: histórias da cidade, perseguições intensas, tretas de RP e interações marcantes de personagens.\n"
+                "  2. Call of Duty e EA FC: jogadas absurdas, viradas no fim, raiva engraçada (rage) e comemorações explosivas.\n"
+                "  3. Resenha e reações: interações com o chat, sustos e momentos espontâneos engraçados.\n"
+                "- COMEÇO FORTE E CORTE AUTOCONTIDO (15s a 90s): comece imediatamente pelo clímax/melhor momento (os primeiros segundos decidem a retenção) e entregue uma cena completa com começo, meio e desfecho claro sem picotar.\n"
+                "- DURAÇÃO MÍNIMA OBRIGATÓRIA: pelo menos 15 segundos.\n"
+                "- DESQUALIFIQUE IMEDIATAMENTE (Score 1 a 3 — NUNCA SELECIONE): falas tiradas de contexto, conteúdo ofensivo, enganoso ou trechos mortos sem ação/reação.\n"
+                "- Score 9 a 10 para momentos de alta energia, humor genuíno, tensão de gameplay ou histórias de RP envolventes."
+            ),
+            "hook_directive": (
+                "Gancho forte, direto e magnético em CAIXA ALTA (3 a 5 palavras) em 3ª pessoa destacando o clímax da live "
+                "(ex: 'ESSA FUGA NO RP! 🚨', 'QUE VIRADA ABSURDA! 🔥', 'O ROBOZINHO NÃO TANKOU 😂', 'OLHA ESSA JOGADA! 💥')."
+            ),
+            "title_directive": (
+                "Título curto e chamativo em 3ª pessoa iniciando OBRIGATORIAMENTE com '#publi ' visível no começo "
+                "(ex: '#publi O Robozinho19 não acreditou nessa jogada! 🔥 #Shorts', '#publi Perseguição insana na live do Robozinho19 🚨 #Shorts'). "
+                "Máximo 70 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA COPA DOS CORTES DO ROBOZINHO19 (CUT.PRO):\n"
+                "- Inicie a legenda OBRIGATORIAMENTE com '#publi Parceria paga com Robozinho19.' visível na primeira linha (art. 36 CDC / CONAR).\n"
+                "- Em seguida, escreva 1 a 2 frases curtas em 3ª pessoa contextualizando o momento da live e puxando comentários.\n"
+                "- Inclua até 3 hashtags de CONTEXTO ligadas ao jogo/momento (ex: #gtarp #cod #eafc #kick #live).\n"
+                "- OBRIGATÓRIO incluir as hashtags oficiais da campanha: #cutpro #robozinho19\n"
+                "- Não inclua @ no corpo (o sistema anexa automaticamente @michael19robozinho no TikTok e @m19robozinho no YouTube)."
+            ),
+            "default_hook": "OLHA ESSE MOMENTO! 🔥",
+            "default_title": "#publi Momento insano na live do Robozinho19 🔥 #Shorts",
+            "default_caption": (
+                "#publi Parceria paga com Robozinho19. O Robozinho19 entregou tudo nesse momento da live! 🎮🔥\n\n"
+                "#kick #live #gaming #cutpro #robozinho19"
+            ),
+        }
+
+    # ── Campanha Cut.Pro: Kiko Chicabana Exclusive (R$ 10 mil) ────────────────
+    elif "kiko" in preset or "chicabana" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (KIKO CHICABANA EXCLUSIVE — CUT.PRO):\n"
+                "- Prioridade ABSOLUTA para os momentos de maior energia, refrões explosivos, viradas musicais, interação com a plateia "
+                "e interpretação marcante das faixas oficiais lançadas do DVD Kiko Chicabana Exclusive.\n"
+                "- INTEGRIDADE MUSICAL: preserve frases cantadas e o groove/refrão completos; NÃO corte no meio de um verso ou virada.\n"
+                "- DURAÇÃO OBRIGATÓRIA: entre 15 segundos e 90 segundos (ideal entre 30s e 90s).\n"
+                "- DESQUALIFIQUE IMEDIATAMENTE (Score 1 a 3 — NUNCA SELECIONE): trechos mortos sem música/energia, conteúdo ofensivo ou fora de contexto.\n"
+                "- Score 9 a 10 para refrões contagiantes, momentos de arrepiar com o público e aberturas fortes logo nos primeiros segundos."
+            ),
+            "hook_directive": (
+                "Gancho curto, direto e em CAIXA ALTA (3 a 6 palavras) deixando claro que é o DVD Kiko Chicabana Exclusive "
+                "(ex: 'DVD KIKO CHICABANA EXCLUSIVE 🎶', 'ESSE REFRÃO ARREPIA! 🔥', 'KIKO CHICABANA AO VIVO 💥', 'AUMENTA O SOM DESSE DVD! 🔊')."
+            ),
+            "title_directive": (
+                "Título curto e envolvente iniciando OBRIGATORIAMENTE com '#publi ' visível no começo, referenciando a música ou o DVD Kiko Chicabana Exclusive "
+                "(ex: '#publi Esse refrão do DVD Kiko Chicabana Exclusive arrepia! 🎶', '#publi Kiko Chicabana entregando tudo ao vivo! 🔥'). "
+                "Máximo 70 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA KIKO CHICABANA EXCLUSIVE (CUT.PRO):\n"
+                "- Inicie a legenda OBRIGATORIAMENTE com '#publi Parceria paga com Kiko Chicabana.' visível na primeira linha (Regulamento Seção 6.10).\n"
+                "- Escreva 1 a 2 frases curtas contextualizando a música/momento do DVD Kiko Chicabana Exclusive e convidando comentários.\n"
+                "- Inclua até 2 hashtags de CONTEXTO ligadas à música/axé (ex: #axemusic #dvd #aovivo).\n"
+                "- OBRIGATÓRIO incluir exatamente as hashtags e menções oficiais: #cutpro #kikochicabanaexclusive #chicabana @kikochicabanaoficial @chicabana\n"
+                "- PROIBIDO adicionar @ de terceiros, links externos ou CTAs para outra plataforma."
+            ),
+            "default_hook": "DVD KIKO CHICABANA EXCLUSIVE 🎶",
+            "default_title": "#publi Momento arrepiante do DVD Kiko Chicabana Exclusive! 🔥",
+            "default_caption": (
+                "#publi Parceria paga com Kiko Chicabana. Esse momento do DVD Kiko Chicabana Exclusive é impossível ouvir parado! 🎶🔥\n\n"
+                "#axemusic #dvd #cutpro #kikochicabanaexclusive #chicabana @kikochicabanaoficial @chicabana"
+            ),
+        }
+
+    # ── Campanha AutoClipper: Perfeitos Mentirosos | Prime Video (R$ 20 mil) ──
+    elif "perfeitos_mentirosos" in preset or "perfeitosmentirosos" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (PERFEITOS MENTIROSOS | PRIME VIDEO — AUTOCLIPPER):\n"
+                "- Prioridade ABSOLUTA para cenas de Jude e Aegan envolvendo romance, tensão emocional, mistério, reviravoltas e ganchos de alta curiosidade.\n"
+                "- ÁUDIO E INTEGRIDADE: selecione apenas trechos com diálogo claro em português (dublado PT-BR), mantendo a ordem cronológica e o sentido real da cena.\n"
+                "- DURAÇÃO OBRIGATÓRIA: entre 15 segundos e 120 segundos (ideal entre 30s e 90s). Cortes abaixo de 15s são rejeitados.\n"
+                "- DESQUALIFIQUE IMEDIATAMENTE (Score 1 a 3 — NUNCA SELECIONE): trechos fora de contexto que distorçam o enredo, silêncios longos ou cenas sem gancho narrativo.\n"
+                "- Score 9 a 10 para diálogos intensos entre Jude e Aegan com abertura impactante logo nos primeiros 3 segundos."
+            ),
+            "hook_directive": (
+                "Gancho curto, direto e em CAIXA ALTA (3 a 6 palavras) instigando curiosidade real sobre a cena sem inventar fatos "
+                "(ex: 'JUDE E AEGAN 👀❤️', 'A VERDADE SEMPRE APARECE 🤫', 'ESSE SEGREDO MUDA TUDO 🔥', 'QUEM ESTÁ MENTINDO? 👀')."
+            ),
+            "title_directive": (
+                "Título curioso sobre Perfeitos Mentirosos e a trama de Jude e Aegan, convidando o público a assistir no Prime Video "
+                "(ex: 'Jude e Aegan entregando tensão em Perfeitos Mentirosos 👀', 'O segredo de Jude e Aegan no Prime Video 🤫'). "
+                "Proibido marcar integrantes do elenco. Máximo 70 caracteres."
+            ),
+            "caption_directive": (
+                "REGRA CRÍTICA E OBRIGATÓRIA DA CAMPANHA PERFEITOS MENTIROSOS (PRIME VIDEO):\n"
+                "- Escreva 1 a 2 frases curtas sobre a cena (destacando Jude e Aegan quando aplicável) que despertem curiosidade sem distorcer a história.\n"
+                "- OBRIGATÓRIO citar o nome 'Perfeitos Mentirosos' e incluir um CTA para assistir no Prime Video (ex: 'Perfeitos Mentirosos, já disponível no Prime Video.').\n"
+                "- Inclua até 2 hashtags de CONTEXTO ligadas à série/romance/mistério (ex: #judeaegan #series #romance).\n"
+                "- OBRIGATÓRIO incluir as hashtags oficiais: #PerfeitosMentirosos #PrimeVideo #ad\n"
+                "- RIGOROSAMENTE PROIBIDO marcar integrantes do elenco (@ de atores), comentar vida pessoal de atores, política ou temas ofensivos."
+            ),
+            "default_hook": "JUDE E AEGAN 👀❤️",
+            "default_title": "Jude e Aegan em Perfeitos Mentirosos 👀🔥",
+            "default_caption": (
+                "Jude e Aegan estão entregando tudo em Perfeitos Mentirosos! 👀❤️ Será que esse romance vai dar certo? "
+                "Perfeitos Mentirosos, já disponível no Prime Video.\n\n"
+                "#series #romance #PerfeitosMentirosos #PrimeVideo #ad"
+            ),
+        }
+
+    # ── Pilar 1 Seguro: Grandes Mesas e Podcasts Oficiais ────────────────────
+    elif "podcast_mesa" in preset or "mesa" in preset or "flow" in preset or "podpah" in preset or "inteligencia" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (PODCASTS & MESAS BRASILEIRAS — PILAR 1 REGULAMENTADO):\n"
+                "- Prioridade ABSOLUTA para diálogos com começo, meio e fim, reflexões de vida, histórias engraçadas ou revelações autênticas de convidados.\n"
+                "- O clipe DEVE preservar integralmente o contexto da fala, sem distorcer o posicionamento do convidado.\n"
+                "- RIGOROSAMENTE PROIBIDO cortar frases fora de contexto para criar falsas brigas, fake news ou acusações difamatórias.\n"
+                "- Momentos de clímax, risadas genuínas ou ensinamentos profundos recebem score 9 a 10."
+            ),
+            "hook_directive": "Frase magnética contextual em CAIXA ALTA (3 a 5 palavras) destacando o tema real do diálogo (ex: 'O RELATO DO CONVIDADO 👀', 'A HISTÓRIA QUE NINGUÉM SABIA', 'A LIÇÃO DE EXPERIÊNCIA 🔥'). Proibido clickbait mentiroso.",
+            "title_directive": "Título curioso e respeitoso em 3ª pessoa sobre o assunto do diálogo (máx 60 caracteres).",
+            "caption_directive": "Legenda em 3ª pessoa contextualizando o trecho da conversa, mencionando o convidado, incentivando reflexão nos comentários e hashtags relevantes (#cortesdepodcast #podcastbrasil #reflexao #shorts).",
+            "default_hook": "O RELATO IMPRESSIONANTE 👀",
+            "default_title": "Momento Marcante no Podcast #Shorts",
+            "default_caption": (
+                "Uma história que traz uma reflexão valiosa para quem escuta. 🎙️💡\n\n"
+                "Você concorda com essa visão? Deixe sua opinião nos comentários! 👇\n\n"
+                "#cortesdepodcast #podcastbrasil #conversa #reflexao #shorts"
+            ),
+        }
+
+    # ── Pilar 2 Seguro: Campanhas Abertas para Clipadores & Negócios ─────────
+    elif "clipador" in preset or "campanha" in preset or "negocio" in preset or "primo" in preset or "socios" in preset or "mentoria" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CAMPANHAS DE CLIPADORES / NEGÓCIOS / DESENVOLVIMENTO PESSOAL — PILAR 2):\n"
+                "- Prioridade para SACADAS PRÁTICAS, DICAS FINANCEIRAS/EMPREENDEDORAS, MUDANÇA DE MENTALIDADE, HISTÓRIAS DE SUPERAÇÃO E ENERGIA ALTA.\n"
+                "- O corte deve começar imediatamente na formulação do problema e terminar na conclusão de impacto ou regra de ouro.\n"
+                "- Ritmo dinâmico e claro para retenção máxima em Reels e TikTok. Score 9 a 10 para lições acionáveis."
+            ),
+            "hook_directive": "Gancho forte e direto em CAIXA ALTA (3 a 5 palavras) provocando aprendizado imediato (ex: 'APRENDA ESSA REGRA DE OURO 💡', 'O ERRO QUE CUSTA CARO', 'A CHAVE PARA CRESCER 🔥').",
+            "title_directive": "Título focado em resultado, aprendizado ou estratégia de negócios (máx 60 caracteres).",
+            "caption_directive": "Legenda concisa destacando o aprendizado prático, incentivo a salvar o vídeo para rever e hashtags estratégicas (#empreendedorismo #negocios #financas #mentoria #clipador #shorts).",
+            "default_hook": "APRENDA ESSA REGRA DE OURO 💡",
+            "default_title": "A Estratégia Que Muda o Jogo #Shorts",
+            "default_caption": (
+                "Uma sacada prática que faz toda a diferença para quem busca evoluir. 💼🚀\n\n"
+                "Salve esse vídeo para não esquecer e compartilhe com um amigo empreendedor! 📲\n\n"
+                "#empreendedorismo #negocios #desenvolvimentopessoal #sucesso #clipador #shorts"
+            ),
+        }
+
+    # ── Pilar 3 Seguro: Conteúdo 100% Livre Juridicamente / Creative Commons 
+    elif "educativo_cc" in preset or "creative_commons" in preset or "ted" in preset or "ciencia" in preset or "livre" in preset or "publico" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (CONTEÚDO LIVRE / CREATIVE COMMONS / EDUCATIVO — PILAR 3 ZERO RISCO):\n"
+                "- Prioridade para EXPLICAÇÕES CIENTÍFICAS CLARAS, DESCOBERTAS, FATOS CURIOSOS, PALESTRAS INSPIRADORAS E EDUCAÇÃO.\n"
+                "- Trechos onde o palestrante/apresentador resume uma teoria complexa de forma acessível e fascinante recebem score 9 a 10.\n"
+                "- Manter tom respeitoso, enriquecedor e rigor factual."
+            ),
+            "hook_directive": "Frase de curiosidade científica ou intelectual em CAIXA ALTA (3 a 5 palavras) (ex: 'COMO O CÉREBRO FUNCIONA 🧠', 'A DESCOBERTA CIENTÍFICA 🔬', 'O FATO QUE SURPREENDE 🌍').",
+            "title_directive": "Título educativo instigante sobre o tema ou curiosidade (máx 60 caracteres).",
+            "caption_directive": "Legenda explicativa resumindo o conceito abordado, com crédito ao palestrante/instituição e hashtags temáticas (#ciencia #educacao #curiosidades #conhecimento #creativecommons #shorts).",
+            "default_hook": "A DESCOBERTA FASCINANTE 🔬",
+            "default_title": "Curiosidade Científica Incrível #Shorts",
+            "default_caption": (
+                "O conhecimento compartilhado abre portas para entender melhor o mundo ao nosso redor. 🌍✨\n\n"
+                "Você já conhecia essa explicação? Comente o que achou! 👇\n\n"
+                "#ciencia #conhecimento #curiosidades #educacao #creativecommons #shorts"
+            ),
+        }
+
+    elif "emotional" in preset or "ajuda" in preset or "emocao" in preset:
         return {
             "ranking_directive": (
                 "DIRETRIZES DE NICHO (AJUDA AO PRÓXIMO / EMOÇÃO / HISTÓRIAS HUMANAS):\n"
@@ -153,6 +945,32 @@ def _get_niche_instructions(niche_preset: str) -> dict:
                 "Atenção e manutenção preventiva salvam vidas no trânsito.\n\n"
                 "Você já passou por uma situação parecida na rodovia? Comente aqui 👇\n\n"
                 "#segurancaviaria #carros #mecanica #dicasautomotivas #shorts"
+            ),
+        }
+    elif "futebol_lances" in preset:
+        return {
+            "ranking_directive": (
+                "DIRETRIZES DE NICHO (LANCES DE FUTEBOL / GOLS / DRIBLES / DEFESAS):\n"
+                "- Prioridade ABSOLUTA para gols, golaços, dribles desconcertantes, defesas difíceis, jogadas decisivas, "
+                "lances de efeito e comemorações completas.\n"
+                "- Preserve a jogada inteira: início da construção do lance até a finalização/replay imediato, sem cortar no meio da ação."
+            ),
+            "hook_directive": (
+                "Gancho visual curto em CAIXA ALTA (3 a 5 palavras) descrevendo o lance específico "
+                "(ex: 'GOLAÇO DE FALTA NO ÂNGULO', 'DRIBLE HUMILHANTE NA ÁREA', 'DEFESA IMPOSSÍVEL NO FINAL'). "
+                "PROIBIDO usar clichês vazios ou mencionar campanhas."
+            ),
+            "title_directive": "Título curto e direto de futebol citando o lance, jogador ou time (máx. 60 caracteres).",
+            "caption_directive": (
+                "Legenda curta e empolgante em PT-BR sobre o lance de futebol, com pergunta engajadora no final e "
+                "hashtags orgânicas (#futebol #gols #lances #futebolbrasileiro #shorts)."
+            ),
+            "default_hook": "LANCE ABSURDO EM CAMPO! ⚽",
+            "default_title": "Lance incrível no futebol! #Shorts",
+            "default_caption": (
+                "Que jogada absurda! Você viu esse lance? ⚽🔥\n\n"
+                "Comenta o que achou dessa jogada 👇\n\n"
+                "#futebol #gols #lances #futebolbrasileiro #shorts"
             ),
         }
     elif "debate" in preset or "podcast" in preset or "futebol" in preset or "polemica" in preset:
@@ -831,7 +1649,132 @@ def _call_llm_json(system_prompt: str, user_prompt: str, temperature: float = 0.
     raise RuntimeError("Nenhum provedor de LLM configurado ou disponível (GEMINI, GROQ, CEREBRAS, OPENROUTER, OPENAI ou OLLAMA).")
 
 
-def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60, max_clips: int = 3, niche_preset: str = "general") -> list[dict] | None:
+def _format_excluded_prompt(excluded_intervals: list[tuple[float, float]] | None) -> str:
+    if not excluded_intervals:
+        return ""
+    ranges = ", ".join(f"{s:.0f}s-{e:.0f}s" for s, e in excluded_intervals[:20])
+    return (
+        f"\nTRECHOS JÁ CORTADOS ANTERIORMENTE (PROIBIDO REPETIR — escolha momentos 100% inéditos fora destas faixas): "
+        f"{ranges}.\n"
+    )
+
+
+def _filter_excluded_clips(
+    clips: list[dict] | None,
+    excluded_intervals: list[tuple[float, float]] | None,
+    max_overlap_ratio: float = 0.35,
+) -> list[dict]:
+    if not clips:
+        return []
+    if not excluded_intervals:
+        return clips
+    fresh = []
+    for c in clips:
+        cs = float(c.get("start", 0.0))
+        ce = float(c.get("end", 0.0))
+        dur = max(1.0, ce - cs)
+        overlapped = False
+        for es, ee in excluded_intervals:
+            ov = min(ce, ee) - max(cs, es)
+            if ov > 0 and (ov / dur) > max_overlap_ratio:
+                overlapped = True
+                break
+        if not overlapped:
+            fresh.append(c)
+    return fresh
+
+
+def is_text_primarily_non_pt(text: str) -> bool:
+    """Detecta se a transcrição está predominantemente em idioma estrangeiro (ex: espanhol ou inglês)."""
+    if not text or len(text.strip()) < 20:
+        return False
+    low = text.lower()
+    # Marcadores fortes de PT-BR (se presentes em quantidade razoável, já é português)
+    pt_markers = len(re.findall(r"\b(?:não|você|vocês|são|então|também|muito|isso|pra|está|estão|porque|aqui|agora|gente)\b|[ãõç]", low))
+    # Marcadores fortes de Espanhol e Inglês
+    es_markers = len(re.findall(r"\b(?:el|la|los|las|pero|muy|también|nosotros|ustedes|tiene|tienen|está|están|esto|aquí|ahora|y|en|un|una|por qué|qué)\b|[¿¡ñ]", low))
+    en_markers = len(re.findall(r"\b(?:the|is|are|was|were|and|of|to|in|that|with|for|you|this|have|from|they|what|just)\b", low))
+    foreign_score = es_markers + en_markers
+    if pt_markers >= 4 and pt_markers >= foreign_score * 0.5:
+        return False
+    return foreign_score >= 4 and foreign_score > pt_markers * 1.8
+
+
+def translate_segments_to_pt(segments: list[dict]) -> list[dict]:
+    """Traduz segmentos de transcrição em idioma estrangeiro (espanhol/inglês) para PT-BR mantendo timestamps."""
+    if not segments:
+        return segments
+    sample = " ".join(s.get("text", "") for s in segments[:30])
+    if not is_text_primarily_non_pt(sample):
+        return segments
+
+    if not (settings.GEMINI_API_KEY or settings.GROQ_API_KEY or settings.OPENAI_API_KEY):
+        return segments
+
+    translated = []
+    batch_size = 25
+    for i in range(0, len(segments), batch_size):
+        chunk = segments[i: i + batch_size]
+        payload = [{"i": idx, "text": s.get("text", "")} for idx, s in enumerate(chunk)]
+        system_prompt = (
+            "Você é um tradutor especialista em legendas para vídeos curtos no Brasil (PT-BR).\n"
+            "Traduza cada frase do JSON para Português do Brasil natural, direto e fiel ao sentido original.\n"
+            f"{PT_BR_LANGUAGE_RULES}\n"
+            "Retorne APENAS um JSON válido no formato {\"translations\": [{\"i\": 0, \"text\": \"...\"}, ...]} mantendo todos os índices."
+        )
+        user_prompt = json.dumps(payload, ensure_ascii=False)
+        mapped = {}
+        try:
+            raw = _call_llm_json(system_prompt, user_prompt, temperature=0.2)
+            s_pos = raw.find("{")
+            e_pos = raw.rfind("}") + 1
+            if s_pos != -1 and e_pos > s_pos:
+                data = json.loads(raw[s_pos:e_pos])
+                for item in data.get("translations", []):
+                    if isinstance(item, dict) and "i" in item and "text" in item:
+                        mapped[int(item["i"])] = sanitize_ptbr_text(str(item["text"])).strip()
+        except Exception as e:
+            structlog.get_logger().warning("ai_analyzer.translate_segments.failed", batch=i, error=str(e)[:120])
+
+        for idx, s in enumerate(chunk):
+            new_seg = {
+                "start": float(s["start"]),
+                "end": float(s["end"]),
+                "text": mapped.get(idx, s.get("text", "")),
+            }
+            # Remove 'words' do idioma original apenas quando traduzido, para que subtitle_generator distribua as palavras em PT-BR
+            if idx not in mapped and "words" in s:
+                new_seg["words"] = s["words"]
+            translated.append(new_seg)
+
+    return translated
+
+
+def _compute_duration_bounds(max_duration: int | float | None) -> tuple[int, int, int]:
+    """Retorna (ideal_dur, min_dur, max_dur) respeitando modo adaptativo e teto Shorts (180s)."""
+    ideal = int(max_duration or 75)
+    if getattr(settings, "CLIP_ADAPTIVE_ENABLED", True):
+        hard_min = int(getattr(settings, "CLIP_HARD_MIN_SEC", 20.0))
+        hard_max = int(getattr(settings, "CLIP_HARD_MAX_SEC", 180.0))
+        min_ratio = float(getattr(settings, "CLIP_MIN_RATIO", 0.5))
+        max_ratio = float(getattr(settings, "CLIP_MAX_RATIO", 1.35))
+        min_dur = max(hard_min, int(round(ideal * min_ratio)))
+        max_dur = min(hard_max, max(ideal, int(round(ideal * max_ratio))))
+        return ideal, min_dur, max_dur
+
+    if ideal >= 65:
+        return ideal, 68, min(88, max(75, ideal))
+    min_dur = 30 if ideal <= 60 else max(30, int(ideal * 0.5))
+    return ideal, min_dur, ideal
+
+
+def rank_segments_gemini_multimodal(
+    video_path: str,
+    max_duration: int = 60,
+    max_clips: int = 3,
+    niche_preset: str = "general",
+    excluded_intervals: list[tuple[float, float]] | None = None,
+) -> list[dict] | None:
     """
     Ranking multimodal: analisa entonação, energia e clímax ouvindo o áudio diretamente
     através do Google Gemini com base64 inlineData (para áudios de até 20MB).
@@ -852,33 +1795,35 @@ def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60, max
             with open(audio_file, "rb") as f:
                 audio_b64 = base64.b64encode(f.read()).decode("utf-8")
 
-        target_dur = int(max_duration or 75)
-        if target_dur >= 65:
-            min_dur = 68
-            target_dur = min(88, max(75, target_dur))
-        else:
-            min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
+        ideal_dur, min_dur, target_dur = _compute_duration_bounds(max_duration)
 
         if max_clips == 0:
             qty_instruction = (
                 "Encontre TODOS os momentos contínuos de CLÍMAX e alto potencial viral contidos no vídeo "
-                f"(com duração entre {min_dur} e {target_dur} segundos cada, geralmente de 2 a 8 momentos de destaque). "
+                f"(duração alvo em torno de {ideal_dur}s, podendo variar livremente entre {min_dur}s e {target_dur}s, nunca passando de 180s, geralmente de 2 a 8 momentos de destaque). "
                 "Retorne todos os que tiverem conteúdo relevante com score de 7 a 10."
             )
         else:
             n_target = max(max_clips, 2)
-            qty_instruction = f"Encontre os {n_target} melhores momentos contínuos de CLÍMAX com duração aproximada entre {min_dur} e {target_dur} segundos."
+            qty_instruction = (
+                f"Encontre os {n_target} melhores momentos contínuos de CLÍMAX "
+                f"(duração alvo em torno de {ideal_dur}s, aceitável entre {min_dur}s e {target_dur}s, nunca passando de 180s)."
+            )
 
         niche_info = _get_niche_instructions(niche_preset)
 
+        excl_note = _format_excluded_prompt(excluded_intervals)
         prompt_text = (
             f"Você é um Diretor Especialista em Vídeos Curtos Virais (TikTok, Reels, Shorts).\n"
             f"Ouça o áudio completo anexado prestando atenção em tom de voz, risadas, entusiasmo, quebra de expectativa e momentos de ouro.\n\n"
-            f"{niche_info['ranking_directive']}\n\n"
+            f"{niche_info['ranking_directive']}\n"
+            f"{excl_note}\n"
             f"REGRAS:\n"
             f"1. {qty_instruction}\n"
-            f"2. NUNCA selecione trechos de patrocínio, anúncios comerciais, saudações iniciais, despedidas ou momentos com músicas comerciais em primeiro plano (alto risco de Content ID).\n"
-            f"3. Responda EXCLUSIVAMENTE em formato JSON: {{\"best\": [{{\"start\": 120.0, \"end\": {120.0 + float(target_dur)}, \"score\": 10}}]}}"
+            f"2. COERÊNCIA DE PENSAMENTO E TEMA (REGRA DE OURO): Comece exatamente no início da ideia/pergunta/história e termine SOMENTE quando o pensamento ou assunto for concluído. "
+            f"Prefira terminar mais cedo (até {min_dur}s) se o tema acabou para não entrar em assunto irrelevante; estenda até {target_dur}s (máx. 180s) se o raciocínio final ainda não fechou.\n"
+            f"3. NUNCA selecione trechos de patrocínio, anúncios comerciais, saudações iniciais, despedidas ou momentos com músicas comerciais em primeiro plano (alto risco de Content ID).\n"
+            f"4. Responda EXCLUSIVAMENTE em formato JSON: {{\"best\": [{{\"start\": 120.0, \"end\": {120.0 + float(ideal_dur)}, \"score\": 10}}]}}"
         )
 
         model = getattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
@@ -911,8 +1856,7 @@ def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60, max
             data = json.loads(raw[start_pos:end_pos])
             best = data.get("best", [])
             if best:
-                log.info("pipeline.gemini_multimodal.success", clips_found=len(best))
-                return [
+                parsed = [
                     {
                         "start": round(float(c.get("start", 0)), 1),
                         "end": round(float(c.get("end", target_dur)), 1),
@@ -920,6 +1864,11 @@ def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60, max
                     }
                     for c in best
                 ]
+                filtered = _filter_excluded_clips(parsed, excluded_intervals)
+                if filtered:
+                    log.info("pipeline.gemini_multimodal.success", clips_found=len(filtered))
+                    return filtered
+                log.warning("pipeline.gemini_multimodal.all_excluded", raw_count=len(parsed))
     except Exception as e:
         log.warning("pipeline.gemini_multimodal.fallback", error=str(e)[:150])
 
@@ -1024,6 +1973,7 @@ def _rank_window(
     qty_instruction: str,
     niche_info: dict,
     total_video_dur: float,
+    excluded_intervals: list[tuple[float, float]] | None = None,
 ) -> list[dict]:
     """Envia um bloco de transcrição para LLM e extrai os melhores cortes."""
     text = "\n".join(
@@ -1051,14 +2001,17 @@ def _rank_window(
         "CRITÉRIOS OBRIGATÓRIOS DO MELHOR MOMENTO:\n"
         "- Deve ser o CLÍMAX do vídeo: uma revelação surpreendente, história inacreditável, insight poderoso, debate acalorado, "
         "momento muito engraçado ou ensinamento marcante sobre o TEMA PRINCIPAL do vídeo.\n"
-        f"- O trecho contínuo deve ter duração aproximada entre {min_dur} e {target_dur} segundos.\n"
-        "- Deve ter sentido completo: o espectador precisa entender o contexto e a conclusão sem ficar perdido.\n\n"
+        f"- Duração flexível: mire próximo ao alvo, aceitando entre {min_dur}s e {target_dur}s (limite absoluto 180s).\n"
+        "- COERÊNCIA DE PENSAMENTO E TEMA (REGRA DE OURO): Comece exatamente no início da ideia/pergunta/história e termine SOMENTE quando o pensamento ou tema concluir. "
+        "NUNCA corte no meio de um raciocínio final e NUNCA estique além do tema só para preencher tempo — se o assunto acabou antes, termine mais cedo; se o raciocínio final ainda está fechando, estenda até concluir (máx. 180s).\n\n"
         "Responda EXCLUSIVAMENTE em formato JSON."
     )
+    excl_note = _format_excluded_prompt(excluded_intervals)
     user_prompt = (
         f"Analise a transcrição abaixo e encontre os melhores trechos contínuos de conteúdo real ({qty_instruction}).\n"
-        f"DURAÇÃO ALVO: entre {min_dur} e {target_dur} segundos por clipe.\n"
+        f"DURAÇÃO FLEXÍVEL: entre {min_dur}s e {target_dur}s (priorize fechar o pensamento completo; nunca ultrapassar 180s).\n"
         "Lembre-se: IGNORE completamente qualquer publicidade, anúncio ou patrocínio comercial!\n"
+        f"{excl_note}"
         f"Responda no formato exato: {{\"best\": [{{\"start\": 120.0, \"end\": {120.0 + float(target_dur)}, \"score\": 10}}]}}\n\n"
         f"Transcrição:\n{safe_text}"
     )
@@ -1078,23 +2031,32 @@ def _rank_window(
         s = float(item.get("start", 0.0))
         e = float(item.get("end", s + float(target_dur)))
 
-        # Garante duração completa monetizável (se target_dur >= 65, exige entre 68s e 88s)
+        # Respeita bordas da IA no modo adaptativo; só aplica piso/teto de segurança
         actual_dur = e - s
-        if target_dur >= 65:
-            if actual_dur < 68.0:
+        if getattr(settings, "CLIP_ADAPTIVE_ENABLED", True):
+            hard_min = float(getattr(settings, "CLIP_HARD_MIN_SEC", 20.0))
+            hard_max = float(getattr(settings, "CLIP_HARD_MAX_SEC", 180.0))
+            if actual_dur < hard_min:
+                e = s + hard_min
+            elif actual_dur > hard_max:
+                e = s + hard_max
+        else:
+            if target_dur >= 65:
+                if actual_dur < 68.0:
+                    mid = (s + e) / 2.0
+                    s = max(0.0, mid - 36.0)
+                    e = s + 72.0
+                elif actual_dur > 88.0:
+                    e = s + 88.0
+            elif actual_dur < (target_dur * 0.75):
                 mid = (s + e) / 2.0
-                s = max(0.0, mid - 36.0)
-                e = s + 72.0
-            elif actual_dur > 88.0:
-                e = s + 88.0
-        elif actual_dur < (target_dur * 0.75):
-            mid = (s + e) / 2.0
-            s = max(0.0, mid - (target_dur / 2.0))
-            e = s + target_dur
+                s = max(0.0, mid - (target_dur / 2.0))
+                e = s + target_dur
 
         if total_video_dur > 0 and e > total_video_dur:
             e = total_video_dur
-            s = max(0.0, e - float(target_dur))
+            if (e - s) < float(getattr(settings, "CLIP_HARD_MIN_SEC", 20.0)):
+                s = max(0.0, e - float(min_dur))
 
         # Penalização de patrocínio
         clip_segs = [seg for seg in chunk_segs if seg["end"] > s and seg["start"] < e]
@@ -1129,7 +2091,13 @@ def _rank_window(
     return processed
 
 
-def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: int = 3, niche_preset: str = "general") -> list[dict]:
+def rank_segments_ai(
+    segments: list[dict],
+    max_duration: int = 60,
+    max_clips: int = 3,
+    niche_preset: str = "general",
+    excluded_intervals: list[tuple[float, float]] | None = None,
+) -> list[dict]:
     """
     Envia transcrição para LLM (Gemini, Groq, Cerebras, OpenRouter, OpenAI ou Ollama) e retorna segmentos rankeados.
     Usa Janela Deslizante (Sliding Window / Chunking) para vídeos médios e longos, evitando erro 413 (Payload Too Large).
@@ -1140,13 +2108,7 @@ def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: in
     import structlog
     log = structlog.get_logger()
 
-    target_dur = int(max_duration or 75)
-    # Para monetização (TikTok + Reels), a duração DEVE ser entre 68s e 88s
-    if target_dur >= 65:
-        min_dur = 68
-        target_dur = min(88, max(75, target_dur))
-    else:
-        min_dur = 30 if target_dur <= 60 else max(30, int(target_dur * 0.5))
+    _, min_dur, target_dur = _compute_duration_bounds(max_duration)
     total_video_dur = float(segments[-1]["end"]) if segments else 0.0
     niche_info = _get_niche_instructions(niche_preset)
 
@@ -1176,6 +2138,7 @@ def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: in
                 qty_instruction=qty_per_window,
                 niche_info=niche_info,
                 total_video_dur=total_video_dur,
+                excluded_intervals=excluded_intervals,
             )
             if clips:
                 all_candidates.extend(clips)
@@ -1191,8 +2154,11 @@ def rank_segments_ai(segments: list[dict], max_duration: int = 60, max_clips: in
     # Desduplica momentos sobrepostos entre blocos adjacentes mantendo o melhor score
     unique_candidates = _deduplicate_clips(all_candidates, min_distance=25.0)
 
-    # Ordena por score decrescente
+    # Ordena por score decrescente e remove intervalos já cortados anteriormente
     sorted_clips = sorted(unique_candidates, key=lambda x: x["score"], reverse=True)
+    fresh_clips = _filter_excluded_clips(sorted_clips, excluded_intervals)
+    if fresh_clips:
+        sorted_clips = fresh_clips
 
     if max_clips == 0:
         return [c for c in sorted_clips if c["score"] >= 7.0]
@@ -1258,10 +2224,110 @@ def find_highlights_by_energy(video_path: str, clip_duration: int = 60, max_clip
     return results
 
 
-def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> dict:
+_WHISPER_NOISE_PATTERNS = re.compile(
+    r"^(?:obrigado(?:\s+por\s+assistir)?|thank\s+you|thanks\s+for\s+watching|"
+    r"m[úu]sica|music|inscreva-se|subscribe|legendas?\s+pela\s+comunidade|"
+    r"am[ée]m|uh|ah|oh|yeah|ok|sim|n[ãa]o|e\s+a[íi]|tchau)[.!?\s]*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_transcript_for_copy(transcript_text: str) -> str:
+    """Remove alucinações curtas típicas do Whisper em vídeos com música/sem fala (ex: 'Obrigado', 'Música')."""
+    txt = (transcript_text or "").strip()
+    if not txt:
+        return ""
+    if _WHISPER_NOISE_PATTERNS.match(txt):
+        return ""
+    words = [w for w in re.split(r"\s+", txt) if len(w.strip(".,!?")) > 1]
+    if len(words) <= 3 and any(_WHISPER_NOISE_PATTERNS.match(w) for w in words):
+        return ""
+    return txt
+
+
+def _extract_clip_keyframes_b64(
+    video_path: str,
+    clip_start: float | None = None,
+    clip_end: float | None = None,
+    num_frames: int = 4,
+) -> list[str]:
+    """Extrai N frames JPEG leves distribuídos no intervalo [clip_start, clip_end] para análise visual no Gemini."""
+    import base64
+    import subprocess
+    import tempfile
+
+    vp = Path(video_path)
+    if not vp.exists():
+        return []
+
+    start = max(0.0, float(clip_start or 0.0))
+    end = float(clip_end) if clip_end is not None else (start + 20.0)
+    dur = max(2.0, end - start)
+    step = dur / (num_frames + 1)
+    timestamps = [start + step * (i + 1) for i in range(num_frames)]
+
+    frames_b64: list[str] = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for idx, ts in enumerate(timestamps):
+            out_jpg = Path(tmpdir) / f"f_{idx}.jpg"
+            try:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-ss", f"{ts:.2f}", "-i", str(vp),
+                        "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "6",
+                        str(out_jpg),
+                    ],
+                    check=True,
+                    timeout=15,
+                )
+                if out_jpg.exists() and out_jpg.stat().st_size > 1000:
+                    frames_b64.append(base64.b64encode(out_jpg.read_bytes()).decode("ascii"))
+            except Exception:
+                continue
+    return frames_b64
+
+
+def _call_gemini_vision_json(
+    system_prompt: str,
+    user_prompt: str,
+    images_b64: list[str],
+    temperature: float = 0.35,
+) -> str:
+    """Chama Gemini com texto + frames JPEG para gerar JSON estruturado fiel ao conteúdo visual."""
+    if not settings.GEMINI_API_KEY or not images_b64:
+        raise ValueError("GEMINI_API_KEY ou imagens ausentes.")
+    model = getattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.GEMINI_API_KEY}"
+    parts: list[dict] = [{"text": f"{system_prompt}\n\n{user_prompt}"}]
+    for b64 in images_b64:
+        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": b64}})
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "temperature": temperature,
+            "responseMimeType": "application/json",
+        },
+    }
+    resp = httpx.post(url, json=payload, timeout=40)
+    resp.raise_for_status()
+    candidates = resp.json().get("candidates", [])
+    if not candidates:
+        raise ValueError("Resposta vazia do Gemini Vision.")
+    return candidates[0]["content"]["parts"][0]["text"]
+
+
+def generate_viral_copy(
+    transcript_text: str,
+    niche_preset: str = "general",
+    source_title: str | None = None,
+    video_path: str | None = None,
+    clip_start: float | None = None,
+    clip_end: float | None = None,
+) -> dict:
     """
     Gera hook visual de 5s, copy/legenda e título de alta retenção para TikTok, Reels e Shorts
-    usando LLM com base no áudio transcrito e no nicho selecionado.
+    usando LLM com base no áudio transcrito, título do vídeo de origem e (quando aplicável) frames visuais.
     """
     niche_info = _get_niche_instructions(niche_preset)
     default_res = {
@@ -1270,7 +2336,12 @@ def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> 
         "caption": niche_info["default_caption"],
     }
 
-    if not (settings.GEMINI_API_KEY or settings.GROQ_API_KEY) or not transcript_text.strip():
+    clean_transcript = _clean_transcript_for_copy(transcript_text)
+    is_visual_campaign = any(k in (niche_preset or "").lower() for k in ("rafa_junior", "futebol_lances"))
+
+    if not (settings.GEMINI_API_KEY or settings.GROQ_API_KEY):
+        return default_res
+    if not clean_transcript and not source_title and not (video_path and settings.GEMINI_API_KEY):
         return default_res
 
     system_prompt = (
@@ -1283,7 +2354,7 @@ def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> 
         "- OBRIGATÓRIO escrever em 3ª pessoa ('O motorista presenciou...', 'Ele ajudou...', 'Veja a atitude desse homem...').\n\n"
         "ANTI-CLICHÊ OBRIGATÓRIO NO GANCHO:\n"
         "- PROIBIDO usar clichês genéricos ou frases vazias como: 'NUNCA FAÇA ISSO', 'ISSO MUDA TUDO', 'PRESTE ATENÇÃO', 'VOCÊ NÃO VAI ACREDITAR', 'OLHA O QUE ACONTECEU', 'SURPRESA TOTAL'.\n"
-        "- O gancho DEVE descrever o fato concreto ou a tensão específica que está sendo falada no trecho (3 a 5 palavras em CAIXA ALTA).\n\n"
+        "- O gancho DEVE descrever o fato concreto, lance ou tensão específica visível/falada no trecho (3 a 5 palavras em CAIXA ALTA).\n\n"
         "Regras dos Campos:\n"
         f"1. 'hook': {niche_info['hook_directive']} NUNCA use nomes de patrocinadores no gancho.\n"
         f"2. 'title': {niche_info['title_directive']}\n"
@@ -1296,10 +2367,26 @@ def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> 
         "}"
     )
 
-    user_prompt = f"Crie a copy viral para o seguinte trecho falado:\n\n{transcript_text[:4000]}"
+    context_lines = []
+    if source_title and source_title.strip():
+        context_lines.append(f"Título do vídeo de origem: {source_title.strip()}")
+    if clean_transcript:
+        context_lines.append(f"Trecho falado/transcrito:\n{clean_transcript[:3500]}")
+    else:
+        context_lines.append("Áudio sem narração clara (vídeo visual / edit com música). Baseie-se nas imagens do vídeo e no título de origem.")
+    user_prompt = "\n\n".join(context_lines)
 
     try:
-        data = _call_llm_json(system_prompt, user_prompt, temperature=0.4)
+        data = None
+        if video_path and settings.GEMINI_API_KEY and (is_visual_campaign or not clean_transcript):
+            frames = _extract_clip_keyframes_b64(video_path, clip_start, clip_end, num_frames=4)
+            if frames:
+                try:
+                    data = _call_gemini_vision_json(system_prompt, user_prompt, frames, temperature=0.35)
+                except Exception as ve:
+                    structlog.get_logger().warning("ai_analyzer.viral_copy_vision.failed", error=str(ve)[:140])
+        if not data:
+            data = _call_llm_json(system_prompt, user_prompt, temperature=0.4)
         start_pos = data.find("{")
         end_pos = data.rfind("}") + 1
         if start_pos != -1 and end_pos > start_pos:
@@ -1307,7 +2394,7 @@ def generate_viral_copy(transcript_text: str, niche_preset: str = "general") -> 
             return {
                 "hook": sanitize_ptbr_text(res.get("hook", default_res["hook"])).strip().upper(),
                 "title": sanitize_ptbr_text(res.get("title", default_res["title"])).strip(),
-                "caption": sanitize_ptbr_text(res.get("caption", default_res["caption"])).strip(),
+                "caption": _enforce_niche_caption_rules(sanitize_ptbr_text(res.get("caption", default_res["caption"])).strip(), niche_preset),
             }
         return default_res
     except Exception as e:
@@ -1373,7 +2460,7 @@ def generate_part_copy(transcript_text: str, part_num: int, total_parts: int | N
             return {
                 "hook": sanitize_ptbr_text(res.get("hook", default_res["hook"])).strip().upper(),
                 "title": sanitize_ptbr_text(res.get("title", default_res["title"])).strip(),
-                "caption": sanitize_ptbr_text(res.get("caption", default_res["caption"])).strip(),
+                "caption": _enforce_niche_caption_rules(sanitize_ptbr_text(res.get("caption", default_res["caption"])).strip(), niche_preset),
             }
         return default_res
     except Exception as e:
@@ -1446,7 +2533,7 @@ def generate_batch_parts_copy(parts_info: list[dict], niche_preset: str = "gener
                         results[k_int] = {
                             "hook": sanitize_ptbr_text(val.get("hook", default_results[k_int]["hook"])).strip().upper(),
                             "title": sanitize_ptbr_text(val.get("title", default_results[k_int]["title"])).strip(),
-                            "caption": sanitize_ptbr_text(val.get("caption", default_results[k_int]["caption"])).strip(),
+                            "caption": _enforce_niche_caption_rules(sanitize_ptbr_text(val.get("caption", default_results[k_int]["caption"])).strip(), niche_preset),
                         }
                 except (ValueError, TypeError):
                     continue

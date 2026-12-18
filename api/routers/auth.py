@@ -237,9 +237,15 @@ async def dev_login(
         except Exception:
             pass
 
+    client_ip = request.client.host if request.client else "unknown"
+    rate_key = f"devlogin:{client_ip}"
+    if not _rate_ok(rate_key):
+        raise HTTPException(status_code=429, detail="Muitas tentativas de PIN. Aguarde alguns minutos.")
+
     configured_pin = getattr(settings, "ADMIN_PIN", "")
     if settings.APP_ENV != "development":
         if not configured_pin or submitted_pin != configured_pin:
+            _rate_fail(rate_key)
             raise HTTPException(
                 status_code=403,
                 detail="PIN de administrador inválido ou ausente."

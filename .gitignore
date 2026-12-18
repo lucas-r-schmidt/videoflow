@@ -50,3 +50,6 @@ frontend/dist/
 frontend_dist/
 .DS_Store
 Thumbs.db
+
+# Campaign audio (copyrighted)
+assets/campaign/

@@ -15,6 +15,7 @@ const AuthCtx = createContext(null)
 export const useAuth = () => useContext(AuthCtx)
 
 export const api = axios.create({ baseURL: '/api/v1' })
+export const authApi = axios.create()
 
 let refreshPromise = null
 
@@ -30,6 +31,7 @@ function storeTokens(access, refresh) {
     localStorage.setItem('videoflow_refresh', refresh)
   }
   api.defaults.headers.common['Authorization'] = 'Bearer ' + access
+  authApi.defaults.headers.common['Authorization'] = 'Bearer ' + access
 }
 
 function clearTokens() {
@@ -38,6 +40,7 @@ function clearTokens() {
   localStorage.removeItem('videoflow_token')
   localStorage.removeItem('videoflow_refresh')
   delete api.defaults.headers.common['Authorization']
+  delete authApi.defaults.headers.common['Authorization']
 }
 
 async function refreshAccessToken() {
@@ -55,27 +58,32 @@ async function refreshAccessToken() {
   return refreshPromise
 }
 
-api.interceptors.response.use(
-  response => response,
-  async error => {
-    const originalRequest = error.config
-    if (error.response?.status !== 401 || originalRequest?._retry || originalRequest?.url?.endsWith('/auth/refresh')) {
-      throw error
-    }
+function attachRefreshInterceptor(instance) {
+  instance.interceptors.response.use(
+    response => response,
+    async error => {
+      const originalRequest = error.config
+      if (error.response?.status !== 401 || originalRequest?._retry || originalRequest?.url?.endsWith('/auth/refresh')) {
+        throw error
+      }
 
-    originalRequest._retry = true
-    try {
-      const token = await refreshAccessToken()
-      originalRequest.headers = originalRequest.headers || {}
-      originalRequest.headers.Authorization = 'Bearer ' + token
-      return api(originalRequest)
-    } catch (refreshError) {
-      clearTokens()
-      window.location.assign('/login')
-      throw refreshError
+      originalRequest._retry = true
+      try {
+        const token = await refreshAccessToken()
+        originalRequest.headers = originalRequest.headers || {}
+        originalRequest.headers.Authorization = 'Bearer ' + token
+        return instance(originalRequest)
+      } catch (refreshError) {
+        clearTokens()
+        window.location.assign('/login')
+        throw refreshError
+      }
     }
-  }
-)
+  )
+}
+
+attachRefreshInterceptor(api)
+attachRefreshInterceptor(authApi)
 
 function getStoredToken() {
   return localStorage.getItem('access_token') || localStorage.getItem('videoflow_token') || null
@@ -91,6 +99,7 @@ function AuthProvider({ children }) {
       localStorage.setItem('access_token', token)
       localStorage.setItem('videoflow_token', token)
       api.defaults.headers.common['Authorization'] = 'Bearer ' + token
+      authApi.defaults.headers.common['Authorization'] = 'Bearer ' + token
       fetchMe(token)
     } else {
       setReady(true)
@@ -126,15 +135,12 @@ function AuthProvider({ children }) {
       localStorage.setItem('videoflow_refresh', refresh)
     }
     api.defaults.headers.common['Authorization'] = 'Bearer ' + access
+    authApi.defaults.headers.common['Authorization'] = 'Bearer ' + access
     return await fetchMe(access)
   }
 
   function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
-    localStorage.removeItem('videoflow_token')
-    localStorage.removeItem('videoflow_refresh')
-    delete api.defaults.headers.common['Authorization']
+    clearTokens()
     setUser(null)
   }
 
@@ -152,10 +158,12 @@ function AuthProvider({ children }) {
   )
 }
 
-function Protected({ children }) {
+function Protected({ children, requireAdmin = false }) {
   const { user, ready } = useAuth()
   if (!ready) return null
-  return user ? children : <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/login" replace />
+  if (requireAdmin && user.role !== 'admin') return <Navigate to="/" replace />
+  return children
 }
 
 export default function App() {
@@ -178,9 +186,8 @@ export default function App() {
             </Protected>
           } />
           <Route path="/users" element={
-            <Protected>
+            <Protected requireAdmin>
               <Nav />
-              {/* /auth/users também valida admin no backend */}
               <Users />
             </Protected>
           } />

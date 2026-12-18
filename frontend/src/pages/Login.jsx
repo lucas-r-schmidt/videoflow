@@ -25,7 +25,7 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState('')
   const [okMsg, setOkMsg] = useState('')
   const [pin, setPin] = useState('')
-  const [authTab, setAuthTab] = useState('login') // 'login' | 'register' | 'pin' | 'google'
+  const [authTab, setAuthTab] = useState('pin') // 'pin' | 'login' | 'register' | 'google'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,7 +48,11 @@ export default function Login() {
   function errText(err) {
     const detail = err.response?.data?.detail
     if (Array.isArray(detail)) return detail.map(d => d.msg).join(' ')
-    return detail || err.message || 'Erro ao conectar ao servidor.'
+    if (detail) return detail
+    if (err.response?.status >= 500) {
+      return 'Backend local indisponível (porta 8000). Inicie o Docker Desktop e execute start-backend.bat.'
+    }
+    return err.message || 'Erro ao conectar ao servidor.'
   }
 
   async function finishLogin(data) {
@@ -65,7 +69,7 @@ export default function Login() {
     }
     setLoading(true); setErrorMsg('')
     try {
-      const { data } = await axios.post(`/auth/dev-login?pin=${encodeURIComponent(trimmed)}`, { pin: trimmed })
+      const { data } = await axios.post('/auth/dev-login', { pin: trimmed })
       await finishLogin(data)
     } catch (err) {
       setErrorMsg(errText(err))
@@ -157,22 +161,22 @@ export default function Login() {
         </p>
 
         <div className="tabs" style={{ marginBottom: 18, flexWrap: 'wrap' }}>
+          <button type="button" className={`tab ${authTab === 'pin' ? 'active' : ''}`} onClick={() => switchTab('pin')}>
+            <Lock size={14} /> PIN
+          </button>
           <button type="button" className={`tab ${authTab === 'login' ? 'active' : ''}`} onClick={() => switchTab('login')}>
-            <Mail size={14} /> Entrar
+            <Mail size={14} /> E-mail
           </button>
           <button type="button" className={`tab ${authTab === 'register' ? 'active' : ''}`} onClick={() => switchTab('register')}>
             <UserPlus size={14} /> Criar conta
-          </button>
-          <button type="button" className={`tab ${authTab === 'pin' ? 'active' : ''}`} onClick={() => switchTab('pin')}>
-            <Lock size={14} /> PIN
           </button>
           <button type="button" className={`tab ${authTab === 'google' ? 'active' : ''}`} onClick={() => switchTab('google')}>
             <ShieldCheck size={14} /> Google
           </button>
         </div>
 
-        {errorMsg && <div style={msgStyle('err')}>⚠️ {errorMsg}</div>}
-        {okMsg && <div style={msgStyle('ok')}>✅ {okMsg}</div>}
+        {errorMsg && <div style={msgStyle('err')} role="alert">⚠️ {errorMsg}</div>}
+        {okMsg && <div style={msgStyle('ok')} aria-live="polite">✅ {okMsg}</div>}
 
         {authTab === 'login' && (
           <form onSubmit={handleEmailLogin} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

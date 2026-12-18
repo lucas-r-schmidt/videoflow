@@ -367,7 +367,7 @@ def _call_gemini_json(system_prompt: str, user_prompt: str, temperature: float =
     if not settings.GEMINI_API_KEY:
         raise ValueError("GEMINI_API_KEY não configurada.")
 
-    model = getattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
+    model = getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.GEMINI_API_KEY}"
 
     payload = {
@@ -584,7 +584,7 @@ def rank_segments_gemini_multimodal(video_path: str, max_duration: int = 60) -> 
             f"3. Responda EXCLUSIVAMENTE em formato JSON: {{\"best\": [{{\"start\": 120.0, \"end\": {120.0 + float(target_dur)}, \"score\": 10}}]}}"
         )
 
-        model = getattr(settings, "GEMINI_MODEL", "gemini-3.8-flash")
+        model = getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.GEMINI_API_KEY}"
         payload = {
             "contents": [

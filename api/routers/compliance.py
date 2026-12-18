@@ -7,7 +7,7 @@ from sqlalchemy import select, desc
 
 from models.database import get_session, TakedownRequest, Job, JobStatus
 from models.user import User
-from api.jwt_auth import get_current_user
+from api.jwt_auth import get_current_user, require_admin
 from workers.celery_app import celery_app
 
 try:
@@ -24,7 +24,7 @@ class TakedownCreate(BaseModel):
     job_id: str | None = None
     video_url: str | None = None
     claimant_name: str
-    claimant_email: str
+    claimant_email: EmailStr
     reason: str
 
 
@@ -95,10 +95,10 @@ async def submit_takedown_request(
 
 @router.get("/takedowns", response_model=list[TakedownResponse])
 async def list_takedowns(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ):
-    """Lista todas as solicitações de remoção para auditoria e mediação."""
+    """Lista todas as solicitações de remoção para auditoria e mediação (apenas admin)."""
     query = select(TakedownRequest).order_by(desc(TakedownRequest.created_at)).limit(100)
     res = await session.execute(query)
     items = res.scalars().all()
@@ -109,7 +109,7 @@ async def list_takedowns(
 async def resolve_takedown(
     takedown_id: str,
     notes: str = "Takedown aprovado e executado via Kill Switch",
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ):
     """
@@ -146,8 +146,8 @@ async def resolve_takedown(
 @router.post("/takedowns/{takedown_id}/reject", response_model=TakedownResponse)
 async def reject_takedown(
     takedown_id: str,
-    notes: str = "Solicitação rejeitada após análise de Fair Use",
-    user: User = Depends(get_current_user),
+    notes: str = "Solicitação rejeitada após análise de conformidade",
+    user: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ):
     req = await session.get(TakedownRequest, takedown_id)

@@ -11,6 +11,7 @@ from sqlalchemy import select, func
 from models.database import AuthorizedChannel, Job, JobStatus
 from services.downloader import probe_youtube_metadata, check_channel_authorization
 from workers.celery_app import celery_app
+from config import settings
 
 try:
     import structlog
@@ -20,7 +21,7 @@ except ImportError:
     logger = logging.getLogger("channel_watcher")
 
 
-def probe_channel_latest_videos(channel_url: str, limit: int = 3) -> list[dict]:
+def probe_channel_latest_videos(channel_url: str, limit: int = 8) -> list[dict]:
     """
     Obtém metadados leves dos vídeos mais recentes do canal via yt-dlp flat playlist (zero consumo de vídeo).
     """
@@ -74,7 +75,7 @@ def probe_channel_latest_videos(channel_url: str, limit: int = 3) -> list[dict]:
 async def run_channel_watcher(
     session: AsyncSession,
     max_new_per_channel: int = 1,
-    max_total_pending: int = 3,
+    max_total_pending: int = 10,
 ) -> list[str]:
     """
     Verifica todos os canais autorizados ativos com auto_watch=True.
@@ -83,6 +84,10 @@ async def run_channel_watcher(
     - Cria Job automático com modo aprovação obrigatória (requires_approval=True).
     """
     logger.info("channel_watcher.start")
+
+    if not getattr(settings, "CHECK_AUTHORIZED_CHANNELS", False):
+        logger.info("channel_watcher.paused", reason="CHECK_AUTHORIZED_CHANNELS is False")
+        return []
 
     # 1. Trava de Segurança de Fila (Anti-Sobrecarga de Disco)
     pending_count_res = await session.execute(
@@ -121,7 +126,7 @@ async def run_channel_watcher(
         if not target_url:
             continue
 
-        entries = probe_channel_latest_videos(target_url, limit=3)
+        entries = probe_channel_latest_videos(target_url, limit=8)
         ch.last_checked_at = datetime.utcnow()
 
         new_for_ch = 0
@@ -157,23 +162,40 @@ async def run_channel_watcher(
 
             # Cria Job automático com todas as proteções Fair Use ativas e duração monetizável (>60s)
             job_id = str(uuid.uuid4())
+            target_preset = getattr(ch, "default_niche_preset", "podcast_mesa") or "podcast_mesa"
+            is_nobre = "nobre" in target_preset.lower() or "nobreinvestidor" in ch_str
+
+            # Blindagem Anti-Conteúdo Não Original:
+            # Para podcasts de mesa/estúdio (Inteligência Ltda, Flow, Podpah): usa 'split' dinâmico
+            # (Auto-Reframe inteligente: empilha Convidado no topo e Host na base em planos abertos,
+            # e expande automaticamente para 9:16 vertical centralizado quando a câmera foca em close-up).
+            # Para Nobre Investidor (aulas/gráficos com webcam), usa 'blur' para garantir presença visual sem cortar tela.
+            is_mesacast = (not is_nobre) and (
+                target_preset in ("podcast_mesa", "mesa_cast", "talkshow")
+                or any(k in ch_str for k in ("podpah", "primo", "inteligencia", "flow", "podcast"))
+            )
+            resolved_aspect = "blur" if is_nobre else ("split" if is_mesacast else "fill")
+            resolved_duration = 58 if is_nobre else 72
+            resolved_speed = 1.0 if is_nobre else 1.03
+            resolved_platforms = ["instagram", "youtube"] if is_nobre else ["buffer"]
+
             job = Job(
                 id=job_id,
                 user_id=None,
                 source_type="youtube",
                 source_url=video_url,
                 cut_mode="highlights",
-                part_duration=72,
-                max_clip_duration=72,
+                part_duration=resolved_duration,
+                max_clip_duration=resolved_duration,
                 max_clips=3,
-                platforms=["buffer"],
+                platforms=resolved_platforms,
                 buffer_profile=ch_profile,
                 subtitle_style="karaoke",
-                aspect_mode="fill",
-                niche_preset="biblico" if ch_profile == "bible-reels" else "general",
+                aspect_mode=resolved_aspect,
+                niche_preset=target_preset,
                 enable_hook=True,
                 enable_bgm=True,
-                speed_boost=1.03,
+                speed_boost=resolved_speed,
                 enable_headline=True,
                 horizontal_flip=False,
                 watermark_text=ch.handle or None,

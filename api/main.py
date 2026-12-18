@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from api.routers import jobs, auth, channels, compliance
+from api.routers import jobs, auth, channels, compliance, cutpro
 from models.database import Base, engine, init_db
 from models.user import User   # noqa: F401 — registra tabela no metadata
 from config import settings
@@ -40,13 +40,15 @@ app.add_middleware(
     same_site="lax",
 )
 
-allowed_origins = list({
-    settings.FRONTEND_URL.rstrip("/"),
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:8085",
-    "http://127.0.0.1:8085",
-})
+allowed_origins = [settings.FRONTEND_URL.rstrip("/")]
+if not is_prod:
+    allowed_origins = list({
+        *allowed_origins,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8085",
+        "http://127.0.0.1:8085",
+    })
 
 app.add_middleware(
     CORSMiddleware,
@@ -60,8 +62,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pathlib import Path
 
-Path("/app/outputs").mkdir(parents=True, exist_ok=True)
-app.mount("/outputs", StaticFiles(directory="/app/outputs"), name="outputs")
+outputs_dir = Path(settings.VIDEO_OUTPUT_DIR)
+outputs_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/outputs", StaticFiles(directory=str(outputs_dir)), name="outputs")
 
 static_dir = Path(__file__).resolve().parent / "static"
 static_dir.mkdir(parents=True, exist_ok=True)
@@ -74,10 +77,12 @@ app.include_router(jobs.router)
 app.include_router(auth.router)
 app.include_router(channels.router)
 app.include_router(compliance.router)
+app.include_router(cutpro.router)
 
 
 @app.get("/", include_in_schema=False)
 @app.get("/login", include_in_schema=False)
+@app.get("/auth/callback", include_in_schema=False)
 @app.get("/settings", include_in_schema=False)
 @app.get("/users", include_in_schema=False)
 async def index():

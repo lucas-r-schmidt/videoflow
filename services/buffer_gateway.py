@@ -17,7 +17,7 @@ async def publish_buffer_gateway(file_path: str, job) -> dict:
         raise FileNotFoundError(f"Arquivo de vídeo não encontrado: {file_path}")
 
     caption = getattr(job, "generated_caption", None) or _build_caption(job)
-    video_title = getattr(job, "generated_title", None) or "Clipe que Vale #Shorts"
+    video_title = getattr(job, "generated_title", None) or "Clipe #Shorts"
     url = f"{settings.BUFFER_GATEWAY_URL.rstrip('/')}/api/v1/publish-file"
 
     headers = {
